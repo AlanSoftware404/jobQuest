@@ -1,0 +1,53 @@
+/* ============================================================
+   IDENTITÉ — Petits Métiers
+   Mêmes couleurs que la palette des sprites (sprites.json).
+   ============================================================ */
+@import '@fontsource/pixelify-sans/400.css';
+@import '@fontsource/pixelify-sans/600.css';
+
+:root {
+  --ink: #22192b;
+  --ink-soft: #3a2e45;
+  --shadow: rgba(34, 25, 43, 0.35);
+  --paper: #f4ecd6;
+  --paper-light: #fffaf0;
+  --bg: #63a04a;
+  --bg-dark: #5b9644;
+  --green: #4f8f3a;
+  --yellow: #f0c24b;
+  --ochre: #c48a2c;
+  --red: #c8483c;
+  --blue: #3b5d8f;
+  --water: #3d7fa6;
+  --grey: #8e8e9a;
+  --font: 'Pixelify Sans', ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+
+/* Le fond suit la saison (data-season sur <html>) */
+:root[data-season='ete'] { --bg: #7fb047; --bg-dark: #77a742; }
+:root[data-season='automne'] { --bg: #c9773a; --bg-dark: #bf6f35; }
+:root[data-season='hiver'] { --bg: #b9c6d6; --bg-dark: #b0bdcd; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  font-family: var(--font);
+  font-size: 17px;
+  color: var(--ink);
+  /* Damier d'herbe pixel, sans image : deux verts très proches */
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(45deg, var(--bg-dark) 25%, transparent 25%, transparent 75%, var(--bg-dark) 75%),
+    linear-gradient(45deg, var(--bg-dark) 25%, transparent 25%, transparent 75%, var(--bg-dark) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 8px 8px;
+  transition: background-color 0.4s;
+}
+
+h1, h2, h3, p { margin: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
