@@ -56,7 +56,7 @@
 
 <main>
   <header>
-    <h1>Petits Métiers</h1>
+    <h1>JobQuest</h1>
     <p>Planche d'identité visuelle — 100 % pixel art généré par le code</p>
   </header>
 

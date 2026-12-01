@@ -1,4 +1,4 @@
-# Petits Métiers
+# JobQuest
 
 Jeu incrémental de métiers (paysan, pêcheur, bûcheron, mineur…) en Svelte 5 + Vite.
 Toute l'identité graphique est du pixel art **généré par le code** : aucune image à dessiner.
