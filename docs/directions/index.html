@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Petits Métiers — directions artistiques</title>
+<style>
+  @font-face { font-family: 'Jacquard'; src: url(fonts/jacquard-24.woff2); }
+  @font-face { font-family: 'VT323'; src: url(fonts/vt323.woff2); }
+  @font-face { font-family: 'PressStart'; src: url(fonts/press-start-2p.woff2); }
+  @font-face { font-family: 'Silkscreen'; src: url(fonts/silkscreen.woff2); }
+  @font-face { font-family: 'Pixelify'; src: url(fonts/pixelify-700.woff2); font-weight: 700; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111; color: #ddd; font-family: 'VT323', monospace; }
+  canvas { display: block; image-rendering: pixelated; }
+  .style { padding: 28px clamp(10px, 3vw, 32px) 36px; }
+  .label { font-family: 'Silkscreen'; font-size: 13px; letter-spacing: .1em; opacity: .7; margin-bottom: 6px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 20px; align-items: start; max-width: 1060px; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+  .scene canvas { width: 100%; height: auto; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 10px 0; }
+  .slot { aspect-ratio: 1; display: grid; place-items: center; position: relative; }
+  .slot canvas { width: 72%; }
+  .slot b { position: absolute; right: 3px; bottom: 0; font-weight: normal; font-size: 16px; }
+  .stat { display: flex; justify-content: space-between; font-size: 21px; }
+  .bar { height: 14px; margin: 4px 0 10px; }
+  .bar i { display: block; height: 100%; }
+  .desc { font-size: 20px; line-height: 1.1; margin-top: 8px; max-width: 1060px; }
+
+  /* ===== A — Chronique sombre ===== */
+  #a { background: #14110f; color: #cbb89a; }
+  #a h1 { font-family: 'Jacquard'; font-weight: normal; font-size: clamp(44px, 7vw, 72px); margin: 0 0 14px; color: #d9a441; text-shadow: 3px 3px 0 #000; }
+  #a .scene { border: 4px solid #5a4630; outline: 3px solid #000; box-shadow: 0 0 0 7px #2a2018, 0 0 0 10px #000; margin: 10px; }
+  #a .win { background: #1e1915; border: 3px solid #000; box-shadow: inset 0 0 0 3px #6b5236, inset 0 0 0 5px #000; padding: 16px; margin: 10px; }
+  #a .win h2 { font-family: 'Jacquard'; font-weight: normal; font-size: 34px; margin: 0; color: #e0c48a; }
+  #a .slot { background: #120f0d; box-shadow: inset 2px 2px 0 #000, inset -2px -2px 0 #3a2e22; }
+  #a .bar { background: #000; border: 2px solid #3a2e22; } #a .bar i { background: linear-gradient(#e0b04a, #8a5a1c); }
+  #a button { font: 22px 'VT323'; color: #e0c48a; background: #2a1f17; border: 2px solid #000; box-shadow: inset 0 0 0 2px #8a6a3a; padding: 6px 16px; }
+  #a .dim { color: #7d6a52; }
+
+  /* ===== B — Manuscrit gravé ===== */
+  #b { background: #d8c8a4; color: #2b1d14; }
+  #b h1 { font-family: 'Jacquard'; font-weight: normal; font-size: clamp(44px, 7vw, 72px); margin: 0 0 14px; color: #2b1d14; }
+  #b h1::first-letter { color: #8e2b1e; }
+  #b .scene { border: 3px solid #2b1d14; outline: 1px solid #2b1d14; outline-offset: 4px; margin: 6px; }
+  #b .win { background: #ecdfc4; border: 3px double #2b1d14; padding: 16px; position: relative; margin: 6px; }
+  #b .win::before { content: '❧'; position: absolute; top: -14px; left: 50%; transform: translateX(-50%); background: #ecdfc4; padding: 0 6px; font-size: 20px; }
+  #b .win h2 { font-family: 'Jacquard'; font-weight: normal; font-size: 34px; margin: 0; }
+  #b .slot { border: 2px solid #2b1d14; background: #e3d3b0; }
+  #b .bar { border: 2px solid #2b1d14; background: repeating-linear-gradient(45deg, #ecdfc4 0 2px, #cdb98f 2px 4px); }
+  #b .bar i { background: #8e2b1e; }
+  #b button { font: 22px 'VT323'; color: #ecdfc4; background: #2b1d14; border: none; padding: 6px 16px; box-shadow: 3px 3px 0 #8e2b1e; }
+  #b .dim { color: #6e5a44; }
+
+  /* ===== C — JRPG 16 bits ===== */
+  #c { background: linear-gradient(#0c1030, #182058); color: #fff; }
+  #c h1 { font-family: 'Pixelify'; font-weight: 700; letter-spacing: .04em; font-size: clamp(40px, 7vw, 68px); margin: 6px 0 22px; color: #ffe27a; text-shadow: 3px 3px 0 #b8481d, 6px 6px 0 #000; line-height: 1; }
+  #c .scene { border: 4px solid #fff; border-radius: 6px; box-shadow: 0 0 0 3px #000, 0 0 0 6px #6c7a9c, 0 0 0 9px #000; overflow: hidden; margin: 9px; }
+  #c .win { background: linear-gradient(#3a4fc4, #10196a); border: 4px solid #fff; border-radius: 6px; box-shadow: 0 0 0 3px #000, 0 0 0 6px #8a96b8, 0 0 0 9px #000; padding: 16px; margin: 9px; }
+  #c .win h2 { font-family: 'Pixelify'; font-weight: 700; font-size: 28px; letter-spacing: .05em; margin: 0 0 6px; text-shadow: 2px 2px 0 #000; }
+  #c .stat, #c p { text-shadow: 2px 2px 0 #000; }
+  #c .slot { background: rgba(0,0,0,.3); border: 2px solid #8a96d8; border-radius: 3px; }
+  #c .bar { background: #000; border: 2px solid #fff; border-radius: 3px; } #c .bar i { background: linear-gradient(#9ef07a 0 40%, #3aa83a 40%); }
+  #c button { font: 700 20px 'Pixelify'; color: #fff; background: none; border: none; padding: 6px 0; text-shadow: 2px 2px 0 #000; }
+  #c button::before { content: '▶ '; color: #ffe27a; }
+  #c .dim { color: #b8c2f0; }
+</style>
+</head>
+<body>
+
+<section class="style" id="a">
+  <div class="label">PROPOSITION A</div>
+  <h1>Petits Métiers</h1>
+  <div class="layout">
+    <div class="scene"><canvas data-scene="a"></canvas></div>
+    <div class="win">
+      <h2>Bûcheron</h2>
+      <div class="stat"><span>Niveau 12</span><span class="dim">1 840 / 2 600 xp</span></div>
+      <div class="bar"><i style="width:71%"></i></div>
+      <div class="stat"><span class="dim">Forêt de Brumevieille</span><span>+4 bûches/s</span></div>
+      <div class="slots" data-slots="a"></div>
+      <div class="row"><button>Abattre</button><button>Améliorer la hache</button></div>
+    </div>
+  </div>
+  <p class="desc"><b>Chronique sombre</b>, dans l'esprit de Darkest Dungeon ou de Kingdom. Palette terreuse et peu saturée, crépuscule et brume, bois et laiton. Titres en gothique pixel, ombrages tramés. C'est la plus « adulte » des trois.</p>
+</section>
+
+<section class="style" id="b">
+  <div class="label">PROPOSITION B</div>
+  <h1>Petits Métiers</h1>
+  <div class="layout">
+    <div class="scene"><canvas data-scene="b"></canvas></div>
+    <div class="win">
+      <h2>Le Bûcheron</h2>
+      <div class="stat"><span>Niveau XII</span><span class="dim">1 840 / 2 600</span></div>
+      <div class="bar"><i style="width:71%"></i></div>
+      <div class="stat"><span class="dim">Forêt de Brumevieille</span><span>+4 bûches/s</span></div>
+      <div class="slots" data-slots="b"></div>
+      <div class="row"><button>Abattre</button><button>Améliorer la hache</button></div>
+    </div>
+  </div>
+  <p class="desc"><b>Manuscrit gravé</b>, inspiré du <i>Livre des métiers</i> médiéval. Trois encres (noir, sépia, papier) : le personnage est dessiné au trait, le décor en hachures, avec une lettrine rouge. C'est le plus singulier : on reconnaît le jeu au premier coup d'œil.</p>
+</section>
+
+<section class="style" id="c">
+  <div class="label">PROPOSITION C</div>
+  <h1>PETITS<br/>MÉTIERS</h1>
+  <div class="layout">
+    <div class="scene"><canvas data-scene="c"></canvas></div>
+    <div class="win">
+      <h2>BÛCHERON</h2>
+      <div class="stat"><span>Nv 12</span><span class="dim">XP 1840/2600</span></div>
+      <div class="bar"><i style="width:71%"></i></div>
+      <div class="stat"><span class="dim">Forêt Brumevieille</span><span>+4/s</span></div>
+      <div class="slots" data-slots="c"></div>
+      <div class="row"><button>Abattre</button><button>Équipement</button></div>
+    </div>
+  </div>
+  <p class="desc"><b>JRPG 16 bits</b>, dans l'esprit des Final Fantasy sur Super Nintendo ou de Chrono Trigger. Couleurs riches avec 3 tons par matière, fenêtres bleues bordées de blanc, curseur ▶. C'est le plus « RPG » au sens classique.</p>
+</section>
+
+<script type="module">
+  import { forest, ITEMS, render, engraveHatch } from './art.js';
+
+  const C = {
+    o: '#1b1530', k: '#1b1530', e: '#1b1530',
+    h: '#7a3b1f', s: '#f2c29a', S: '#c98a66', t: '#c4452f', T: '#7d2a22',
+    b: '#4a2c18', m: '#dfe6ee', M: '#8a96a6', p: '#4a5a7a', P: '#333f58', B: '#4a2c18',
+    w: '#c08a4e', W: '#7a4f2a', L: '#ffffff',
+    1: '#4f86c8', 2: '#86bde6', 3: '#c8e6f5', m: '#dfe6ee',
+    D: '#1f5a3c', d: '#2f7d45', f: '#4f9e4a', F: '#86c25a', g: '#6fb94a', G: '#4a8a34',
+    2: '#86bde6', 3: '#c8e6f5',
+  };
+  // 'm' sert à la fois au métal et aux montagnes : couleur commune
+  const PAL = {
+    c: { ...C, m: '#a9b6d4', M: '#6f7fa6' },
+    a: {
+      o: '#0b0908', k: '#0b0908', e: '#0b0908',
+      h: '#4a3426', s: '#c4967a', S: '#8f6450', t: '#6b2e24', T: '#421c17',
+      b: '#2a1d16', m: '#4a4d58', M: '#2e3038', p: '#3d3732', P: '#27231f', B: '#211a15',
+      w: '#8a6a48', W: '#4f3a28', L: '#e8dcc0',
+      1: '#262a36', 2: '#3b3f4c', 3: '#5f5d63',
+      D: '#141c19', d: '#1f2b24', f: '#2e3d2f', F: '#4a5a3c', g: '#3a4230', G: '#262b20',
+    },
+  };
+  // B : chaque lettre reçoit un ton (0 encre → 1 papier), la trame fait le reste
+  PAL.b = {
+    o: 0, k: 0, e: 0, h: 0.1, s: 1, S: 0.45, t: 1, T: 0.45, b: 0, m: 1, M: 0.45,
+    p: 0.45, P: 0.1, B: 0.05, w: 0.95, W: 0.5, L: 1,
+    1: 0.8, 2: 0.93, 3: 1, D: 0.2, d: 0.4, f: 0.6, F: 0.8, g: 0.8, G: 0.6,
+  };
+  const INKS = ['#2b1d14', '#8b6b4a', '#ecdfc4'];
+  const post = { b: engraveHatch(INKS) };
+  // L'item "poisson" utilise 2/3 : on garde des bleus lisibles
+  const ITEM_PAL = (s) => s === 'b' ? { ...PAL.b, 2: 0.45, 3: 1, t: 0.45, T: 0.1, w: 1, W: 0.45, m: 1, M: 0.45 } : ({ ...PAL[s], 2: s === 'a' ? '#3e5a66' : '#3a7fc0', 3: s === 'a' ? '#6c8a94' : '#8ad0f0', m: s === 'a' ? '#8a8f98' : '#c8d0e0', M: s === 'a' ? '#4a4d58' : '#7c88a0', L: '#ffffff', t: s === 'a' ? '#7a2e3a' : '#d0384a', T: s === 'a' ? '#4a1a24' : '#8a1e30' });
+
+  let t = 0;
+  const scenes = [...document.querySelectorAll('[data-scene]')];
+  function tick() {
+    for (const c of scenes) {
+      const s = c.dataset.scene;
+      render(c, forest(t, s === 'a'), PAL[s], 5, post[s]);
+    }
+    t++;
+  }
+  tick(); setInterval(tick, 110);
+
+  const counts = [34, 7, 12, 3, 2];
+  for (const box of document.querySelectorAll('[data-slots]')) {
+    const s = box.dataset.slots;
+    Object.values(ITEMS).forEach((rows, i) => {
+      const slot = document.createElement('div'); slot.className = 'slot';
+      const cv = document.createElement('canvas');
+      render(cv, rows.map((r) => [...r]), ITEM_PAL(s), 4, post[s]);
+      slot.append(cv);
+      const b = document.createElement('b'); b.textContent = counts[i]; slot.append(b);
+      box.append(slot);
+    });
+  }
+</script>
+</body>
+</html>
