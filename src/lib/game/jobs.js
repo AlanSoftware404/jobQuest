@@ -93,9 +93,10 @@ export const RULES = {
 export const TREES = [
   { id: 'bouleau', name: 'Bouleau', lvl: 1, hp: 5, logs: 2, look: { bark: 'birch', leaf: 'leaf', shape: 'slim' },
     rare: { name: 'Bouleau d’argent', res: 'Écorce d’argent', leaf: 'silver' } },
-  { id: 'chene', name: 'Chêne', lvl: 5, hp: 12, logs: 5, look: { bark: 'bark', leaf: 'oakleaf', shape: 'wide' },
+  // Désactivés pour l'instant (off) : on peaufine la mécanique et l'interface sur une seule essence
+  { id: 'chene', off: true, name: 'Chêne', lvl: 5, hp: 12, logs: 5, look: { bark: 'bark', leaf: 'oakleaf', shape: 'wide' },
     rare: { name: 'Chêne ancien', res: 'Cœur de chêne', leaf: 'goldleaf' } },
-  { id: 'if', name: 'If', lvl: 15, hp: 30, logs: 12, look: { bark: 'post', leaf: 'pine', shape: 'cone' },
+  { id: 'if', off: true, name: 'If', lvl: 15, hp: 30, logs: 12, look: { bark: 'post', leaf: 'pine', shape: 'cone' },
     rare: { name: 'If ancestral', res: 'Sève d’if', leaf: 'silver' } },
 ];
 export const TREE = Object.fromEntries(TREES.map((t) => [t.id, t]));
@@ -109,7 +110,7 @@ const rareOverride = (() => {
 
 /** Prochain arbre : surtout la dernière essence débloquée, parfois une plus ancienne ; 1 % de rares. */
 export function newTree(lvl) {
-  const open = TREES.filter((t) => t.lvl <= lvl);
+  const open = TREES.filter((t) => t.lvl <= lvl && !t.off);
   const sp = Math.random() < 0.65 || open.length === 1 ? open[open.length - 1] : open[Math.floor(Math.random() * (open.length - 1))];
   const rare = Math.random() < (rareOverride ?? RULES.rareChance);
   const max = rare ? sp.hp * 2 : sp.hp;

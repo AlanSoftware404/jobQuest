@@ -5,6 +5,7 @@
   import JobTabs from './lib/components/JobTabs.svelte';
   import JobSheet from './lib/components/JobSheet.svelte';
   import Besace from './lib/components/Besace.svelte';
+  import ResetButton from './lib/components/ResetButton.svelte';
   import { game, start, strike } from './lib/game/game.svelte.js';
   import { JOB, fmt, yieldFor, damageFor } from './lib/game/jobs.js';
   import { icon } from './lib/game/icons.js';
@@ -38,6 +39,7 @@
       <JobTabs />
       <JobSheet {job} />
       <Besace />
+      <ResetButton />
     </Frame>
   </div>
 

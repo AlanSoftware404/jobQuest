@@ -39,8 +39,19 @@ for (const j of JOBS) if (j.mode === 'tree') game.jobs[j.id].tree = newTree(game
 /** Vues des scènes (pose, particules) : changent 11 fois par seconde, donc hors du réactif. */
 export const views = Object.fromEntries(JOBS.map((j) => [j.id, newView()]));
 
+let resetting = false;
 export function save() {
+  if (resetting) return; // sinon la sauvegarde de fermeture de page réécrirait la partie effacée
   try { localStorage.setItem(KEY, JSON.stringify($state.snapshot(game))); } catch { /* stockage indisponible : tant pis */ }
+}
+
+/** Efface toute la progression (et l'invitation du premier clic), puis recharge la page. */
+export function reset() {
+  resetting = true;
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('jobquest:') && k !== 'jobquest:muted') localStorage.removeItem(k);
+  } catch { /* tant pis */ }
+  location.reload();
 }
 
 // Événements de récolte et d'achat, pour les effets à l'écran (chiffres qui s'envolent, bannières…)
