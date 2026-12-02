@@ -17,7 +17,7 @@ export const JOBS = [
     by: { icon: 'plank', label: 'Planches' },
     // Inventaire propre au métier : ce que la forge réclame
     items: [
-      { key: 'stock', icon: 'log@birch', label: 'Bûches de bouleau', short: 'bûches' },
+      { key: 'stock', icon: 'log@birch', label: 'Bûches de bouleau', one: 'Bûche de bouleau', short: 'bûches' },
       { key: 'resin', icon: 'resin', label: 'Résine', short: 'résine', hint: '12 % des arbres' },
       { key: 'rare', icon: 'bark@silver', label: 'Écorce d’argent', short: 'écorce', hint: 'sur un bouleau d’argent' },
     ],

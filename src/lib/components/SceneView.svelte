@@ -236,7 +236,8 @@
       </div>
     </div>
 
-    <!-- Le prochain objectif : une seule chose à viser à la fois -->
+    <!-- Le prochain objectif (métiers sans forge) : pour le bûcheron, la forge du panneau s'en charge -->
+    {#if !tree}
     <button class="goal" class:ready={goal.ready} disabled={!goal.ready} onclick={buyGoal}
       aria-label="{goal.kind === 'tool' ? 'Prochain outil' : 'Prochain niveau'} : {goal.label}, {goal.have} sur {goal.need}">
       {#key goal.icon + goal.locked}<canvas aria-hidden="true" {@attach icon(goal.icon, 3, { silhouette: goal.locked })}></canvas>{/key}
@@ -254,6 +255,7 @@
         </span>
       </span>
     </button>
+    {/if}
 
     <!-- Jauge d'élan : se remplit en frappant ; pleine, elle déclenche la Frénésie -->
     {#if hasElan}
@@ -269,7 +271,7 @@
     <div class="treehp" class:rare={tree.rare} class:gone={tree.fellAt} style:left="{pct({ x: 103, y: 0 }).x}%" aria-label="{tree.rare ? sp.rare.name : sp.name} : {tree.hp} points de vie sur {tree.max}">
       <span class="tname">{tree.rare ? `✦ ${sp.rare.name}` : sp.name}</span>
       <span class="hpbar"><i style:width="{(tree.hp / tree.max) * 100}%"></i></span>
-      <span class="hpnum">{tree.hp} / {tree.max} PV · coup {hitFor(JOB[job], p)} · net {Math.round(critFor(p) * 100)} %</span>
+      <span class="hpnum">{tree.hp} / {tree.max}</span>
     </div>
   {/if}
 

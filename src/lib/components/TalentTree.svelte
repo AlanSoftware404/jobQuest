@@ -84,6 +84,7 @@
           <button class="node {nodeState(t)}" class:sel={sel === t.key} style:left="{(t.at[0] / W) * 100}%" style:top="{(t.at[1] / H) * 100}%"
             onclick={() => (sel = t.key)} aria-label="{t.name}, rang {r} sur {t.max}">
             <span class="medal"><canvas aria-hidden="true" {@attach icon(t.icon, 3, { silhouette: nodeState(t) === 'locked' })}></canvas></span>
+            <span class="rank" class:zero={r === 0}>{r} / {t.max}</span>
             <span class="pips">{#each Array(t.max) as _, i (i)}<i class:on={i < r}></i>{/each}</span>
             <span class="name">{t.name}</span>
           </button>
@@ -184,9 +185,25 @@
     transform: rotate(45deg); /* losange, comme une pierre sertie */
   }
   .medal canvas { width: 62%; transform: rotate(-45deg); }
-  .pips { display: flex; gap: 2px; margin-top: 6px; }
-  .pips i { width: 8px; height: 8px; background: #070505; border: 1px solid #3a2b1f; }
-  .pips i.on { background: var(--brass-hi); border-color: #000; box-shadow: 0 0 5px rgba(244, 172, 52, 0.7); }
+  /* Rang : pastille chiffrée sur le coin du losange + jauge de pastilles bien dégagée dessous */
+  .rank {
+    position: absolute;
+    top: -6px;
+    left: calc(50% + 18px);
+    padding: 0 6px 1px;
+    white-space: nowrap;
+    line-height: 1.1;
+    font-size: 16px;
+    color: #000;
+    background: var(--brass-hi);
+    border: 2px solid #000;
+    z-index: 1;
+  }
+  .rank.zero { color: var(--dim); background: #1a1411; border-color: #3a2b1f; }
+  .node.max .rank { background: #fff1c2; }
+  .pips { display: flex; gap: 3px; margin-top: 14px; }
+  .pips i { width: 11px; height: 11px; background: #070505; border: 2px solid #5a4430; }
+  .pips i.on { background: var(--brass-hi); border-color: #000; box-shadow: 0 0 6px rgba(244, 172, 52, 0.8); }
   .name { font-size: clamp(12px, 1.8vw, 16px); line-height: 1; text-shadow: 1px 1px 0 #000; white-space: nowrap; }
 
   /* États */

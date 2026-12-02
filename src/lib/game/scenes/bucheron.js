@@ -131,7 +131,7 @@ export function build(t, v) {
 export function lights(t) {
   // Respiration lente du feu : pas de hasard image par image, sinon le bord tramé du halo grésille
   const breath = 1 + Math.sin(t * 0.23) * 0.05 + Math.sin(t * 0.61 + 1.3) * 0.03;
-  return [{ x: FIRE.x, y: FIRE.y - 4, radius: 23, power: 1.15 * breath }];
+  return [{ x: FIRE.x, y: FIRE.y - 4, radius: 16, power: 1.0 * breath }]; // halo resserré : la lumière éclaire, elle n'attire plus l'œil
 }
 
 export function step(v) {

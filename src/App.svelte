@@ -6,6 +6,7 @@
   import JobSheet from './lib/components/JobSheet.svelte';
   import Besace from './lib/components/Besace.svelte';
   import ResetButton from './lib/components/ResetButton.svelte';
+  import JobInventory from './lib/components/JobInventory.svelte';
   import { game, start, strike } from './lib/game/game.svelte.js';
   import { JOB, fmt, yieldFor, hitFor } from './lib/game/jobs.js';
   import { icon } from './lib/game/icons.js';
@@ -41,7 +42,9 @@
       </div>
       <button class="act" onclick={() => strike(true)}>
         {job.verb} <span class="gain">{job.mode === 'tree' ? `−${hitFor(job, p)} PV` : `+${yieldFor(p.tier, true)}`}</span>
+        <span class="key" aria-hidden="true">Espace</span>
       </button>
+      {#if job.mode === 'tree'}<JobInventory {job} />{/if}
     </Frame>
 
     <Frame tag="aside" aria-label="Livre des métiers">
@@ -103,10 +106,10 @@
     display: block;
     width: 100%;
     margin-top: 10px;
-    font: 34px var(--title);
+    font: 26px var(--title);
     color: #ffe8b0;
     cursor: pointer;
-    padding: 10px 0 8px;
+    padding: 5px 0 4px;
     background: linear-gradient(#5a2a1a, #3a160e);
     border: 3px solid var(--ink);
     box-shadow: inset 0 0 0 2px #b0603a, inset 0 -6px 0 rgba(0, 0, 0, 0.35), 0 0 0 2px #2a1f17;
@@ -117,7 +120,9 @@
     box-shadow: inset 0 0 0 2px var(--ember), inset 0 -6px 0 rgba(0, 0, 0, 0.35), 0 0 0 2px #2a1f17, 0 0 22px rgba(244, 172, 52, 0.35);
   }
   .act:active { transform: translateY(2px); box-shadow: inset 0 0 0 2px var(--ember), inset 0 4px 0 rgba(0, 0, 0, 0.35), 0 0 0 2px #2a1f17; }
-  .gain { font: 26px var(--font); color: var(--brass-hi); vertical-align: 3px; }
+  .gain { font: 20px var(--font); color: var(--brass-hi); vertical-align: 2px; }
+  .key { font: 14px var(--font); color: var(--dim); margin-left: 10px; padding: 0 6px; border: 1px solid #5a3a28; vertical-align: 3px; }
+  @media (hover: none) { .key { display: none; } }
 
   @media (max-width: 520px) {
     .sub { font-size: 15px; letter-spacing: 0.1em; }
