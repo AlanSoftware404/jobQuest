@@ -15,6 +15,8 @@
   const W = 800, H = 470, ROOT = [400, 452];
 
   let sel = $state(null);
+  let hover = $state(null); // talent survolé (infobulle)
+  const hovT = $derived(job.talents.find((t) => t.key === hover) ?? null);
   const selT = $derived(job.talents.find((t) => t.key === sel) ?? null);
   const byKey = $derived(Object.fromEntries(job.talents.map((t) => [t.key, t])));
 
@@ -82,13 +84,32 @@
         {#each job.talents as t (t.key)}
           {@const r = rank(p, t.key)}
           <button class="node {nodeState(t)}" class:sel={sel === t.key} style:left="{(t.at[0] / W) * 100}%" style:top="{(t.at[1] / H) * 100}%"
-            onclick={() => (sel = t.key)} aria-label="{t.name}, rang {r} sur {t.max}">
+            onclick={() => (sel = t.key)} aria-label="{t.name}, rang {r} sur {t.max}"
+            onpointerenter={(e) => e.pointerType === 'mouse' && (hover = t.key)} onpointerleave={() => (hover = null)}
+            onfocus={() => (hover = t.key)} onblur={() => (hover = null)}>
             <span class="medal"><canvas aria-hidden="true" {@attach icon(t.icon, 3, { silhouette: nodeState(t) === 'locked' })}></canvas></span>
             <span class="rank" class:zero={r === 0}>{r} / {t.max}</span>
             <span class="pips">{#each Array(t.max) as _, i (i)}<i class:on={i < r}></i>{/each}</span>
             <span class="name">{t.name}</span>
           </button>
         {/each}
+        <!-- Infobulle au survol : tout le détail, sans cliquer -->
+        {#if hovT}
+          {@const r = rank(p, hovT.key)}
+          {@const locked = hovT.req && rank(p, hovT.req[0]) < hovT.req[1]}
+          {@const top = hovT.at[1] < 220}
+          {@const side = top ? (hovT.at[0] > W / 2 ? 'left' : 'right') : ''}
+          <!-- Rangée du haut : l'infobulle se met à côté du losange, pour ne pas cacher la rangée du dessous -->
+          <div class="tip {side}" style:left="{side ? (hovT.at[0] / W) * 100 : Math.min(82, Math.max(18, (hovT.at[0] / W) * 100))}%" style:top="{(hovT.at[1] / H) * 100}%" role="tooltip">
+            <b>{hovT.name}</b>
+            <span class="tip-rank">Rang {r} / {hovT.max}</span>
+            <span>{hovT.desc}{hovT.max > 1 ? ' (par rang)' : ''}</span>
+            {#if locked}<em>Requiert : {byKey[hovT.req[0]].name} rang {hovT.req[1]}</em>
+            {:else if r >= hovT.max}<span class="ok">Maîtrisé</span>
+            {:else if pts > 0}<span class="ok">Clic pour le choisir · 1 point</span>
+            {:else}<span class="dim">Il faut un point de talent (prochain niveau)</span>{/if}
+          </div>
+        {/if}
       </div>
       </div>
 
@@ -218,6 +239,34 @@
   .node.sel .medal { outline: 2px dashed #fff1c2; outline-offset: 6px; }
   .node:focus-visible { outline: none; }
   .node:focus-visible .medal { outline: 2px dashed #fff1c2; outline-offset: 6px; }
+
+  /* Infobulle */
+  .tip {
+    position: absolute;
+    z-index: 3;
+    width: 250px;
+    transform: translate(-50%, calc(-100% - 52px));
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 8px 12px 10px;
+    font-size: 16px;
+    color: var(--text);
+    background: #1c1612;
+    border: 2px solid #000;
+    box-shadow: inset 0 0 0 2px var(--brass-lo), 0 10px 24px rgba(0, 0, 0, 0.7);
+    pointer-events: none;
+    animation: tip 0.12s steps(2);
+  }
+  .tip.right { transform: translate(52px, -50%); }
+  .tip.left { transform: translate(calc(-100% - 52px), -50%); }
+  @keyframes tip { from { opacity: 0; } }
+  .tip b { font: normal 22px var(--title); color: var(--brass-hi); }
+  .tip-rank { font-size: 14px; color: var(--dim); }
+  .tip em { font-style: normal; color: #c0442e; }
+  .tip .ok { color: #9ab87a; }
+  .tip .dim { color: var(--dim); }
+  @media (hover: none) { .tip { display: none; } }
 
   /* Fiche */
   .sheet { display: flex; align-items: center; gap: 12px; min-height: 64px; margin-top: 10px; padding: 8px 12px; background: #120e0c; border: 2px solid var(--ink); box-shadow: inset 0 0 0 1px #2e241b; }
