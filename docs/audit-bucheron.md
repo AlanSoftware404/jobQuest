@@ -128,3 +128,13 @@ l'interface ; tout le reste est du pixel art calculé (moteur d'éclairage) ou d
 - Geste 1,6 fois plus rapide (clic suivant après ~325 ms) ; barre d'espace pour frapper.
 - Panneau de droite : besace du métier (bûches, résine, écorce) au-dessus de la forge ; autres métiers grisés « bientôt ».
 - Rythme mesuré en jeu (clics continus) : hache de cuivre forgée à 37 s, hache de bronze à 1 min 41.
+
+## Talents et Frénésie (2 décembre, suite)
+
+- Chaque niveau donne 1 point de talent (le coup net n'augmente plus tout seul avec le niveau).
+- Arbre du bûcheron, sur le modèle commun à tous les métiers (Puissance, Rendement, Flair, Élan) :
+  Bras solide, Œil du bûcheron, Coup puissant · Débitage · Résinier, Œil d'argent · Frénésie, Souffle, Ferveur.
+- Élan : +1 par coup, +3 par arbre, retombe de 8/s après 0,9 s sans frapper (la chute d'un arbre ne compte pas).
+  Plein → Frénésie 5 s : dégâts ×2, geste ×1,4, hache en flammes, bords de la scène embrasés.
+  Mesuré en jeu : première Frénésie après environ 35 s de frappe continue.
+- Pour les autres métiers, la même jauge prendra un autre nom : Filon (mineur), Banc de poissons (pêcheur), Belle saison (paysan).

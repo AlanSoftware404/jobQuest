@@ -3,7 +3,7 @@
 // Les 4 métiers travaillent en continu ; seul celui affiché est animé.
 // ============================================================
 import { untrack } from 'svelte';
-import { JOBS, JOB, RULES, TREE, xpFor, intervalFor, yieldFor, damageFor, critFor, unlockAt, canPay, newTree } from './jobs.js';
+import { JOBS, JOB, RULES, TREE, xpFor, intervalFor, yieldFor, critFor, critMultFor, hitFor, logsFor, resinChanceFor, rareChanceFor, frenzyMsFor, elanDecayFor, rank, canLearn, unlockAt, canPay, newTree } from './jobs.js';
 import { SCENES, newView } from './scenes/index.js';
 import { gesture, pose } from './heroes.js';
 
@@ -11,7 +11,7 @@ const KEY = 'jobquest:v1';
 /** Travail automatique des métiers. Coupé pendant qu'on peaufine la récolte à la main du bûcheron. */
 const IDLE = false;
 
-const freshJob = () => ({ lvl: 1, xp: 0, stock: 0, by: 0, tier: 1, pending: 0, byPending: 0, rare: 0, resin: 0, dry: 0 });
+const freshJob = () => ({ lvl: 1, xp: 0, stock: 0, by: 0, tier: 1, pending: 0, byPending: 0, rare: 0, resin: 0, dry: 0, elan: 0, skills: {} });
 const fresh = () => ({
   active: JOBS[0].id,
   coins: 0,
@@ -27,6 +27,7 @@ function load() {
     for (const id of Object.keys(base.jobs)) {
       const p = saved.jobs?.[id] ?? {};
       for (const k of Object.keys(base.jobs[id])) if (Number.isFinite(p[k])) base.jobs[id][k] = p[k];
+      if (p.skills && typeof p.skills === 'object') for (const [k, v] of Object.entries(p.skills)) if (Number.isFinite(v)) base.jobs[id].skills[k] = v;
     }
     return { ...base, active: JOB[saved.active]?.mode === 'tree' ? saved.active : base.active, coins: Number(saved.coins) || 0 };
   } catch {
@@ -36,7 +37,10 @@ function load() {
 
 export const game = $state(load());
 // Métiers « arbre » : un arbre debout dès le départ (il n'est pas sauvegardé, on en fait pousser un neuf)
-for (const j of JOBS) if (j.mode === 'tree') game.jobs[j.id].tree = newTree(game.jobs[j.id].lvl, game.jobs[j.id].dry >= RULES.pity);
+for (const j of JOBS) if (j.mode === 'tree') { const q = game.jobs[j.id]; q.tree = newTree(q.lvl, q.dry >= RULES.pity, rareChanceFor(q)); q.elan = 0; q.frenzyUntil = 0; }
+/** La Frénésie est-elle en cours pour ce métier ? */
+export const inFrenzy = (id) => (game.jobs[id].frenzyUntil ?? 0) > performance.now();
+let lastHit = 0;
 
 /** Vues des scènes (pose, particules) : changent 11 fois par seconde, donc hors du réactif. */
 export const views = Object.fromEntries(JOBS.map((j) => [j.id, newView()]));
@@ -102,7 +106,7 @@ function work(id, manual) {
 /** Annonce les niveaux gagnés : palier (un outil se débloque) ou simple niveau (bonus de coup net). */
 function announce(id, from, to) {
   const job = JOB[id];
-  for (let l = from + 1; l <= to; l++) emit({ type: 'level', id, lvl: l, unlock: job.mode === 'tree' ? unlockAt(job, l) : null, crit: critFor(l) });
+  for (let l = from + 1; l <= to; l++) emit({ type: 'level', id, lvl: l, unlock: job.mode === 'tree' ? unlockAt(job, l) : null, talent: !!job.talents });
 }
 
 /**
@@ -113,10 +117,13 @@ function chop(id) {
   const p = game.jobs[id], tr = p.tree, job = JOB[id];
   if (!tr || tr.fellAt) return;
   const now = performance.now();
-  const crit = Math.random() < critFor(p.lvl);
-  const dmg = Math.min(tr.hp, damageFor(job, p.tier) * (crit ? RULES.critMult : 1));
+  const crit = Math.random() < critFor(p);
+  const frenzy = inFrenzy(id);
+  const dmg = Math.min(tr.hp, hitFor(job, p) * (crit ? critMultFor(p) : 1) * (frenzy ? RULES.frenzyDmg : 1));
   tr.hp -= dmg;
   tr.hitAt = now;
+  lastHit = now;
+  addElan(id, RULES.elanPerHit);
   const before = p.lvl;
   learn(p, RULES.xpPerHit);
   emit({ type: 'hit', id, dmg, crit, hp: tr.hp, max: tr.max, rare: tr.rare });
@@ -125,21 +132,46 @@ function chop(id) {
   const sp = TREE[tr.id];
   const stop = RULES.hitStop * (tr.rare ? 2 : 1);
   tr.fellAt = now + stop;
-  const n = sp.logs * (tr.rare ? RULES.rareLogs : 1);
+  const n = logsFor(sp, p, tr.rare);
+  addElan(id, RULES.elanPerTree);
+  lastHit = now + stop + RULES.regrowMs; // la chute et la repousse ne comptent pas comme une pause
   p.stock += n; // les bûches restent au joueur : elles paient la forge
   if (tr.rare) { p.rare++; p.dry = 0; } else p.dry++;
-  const resin = Math.random() < RULES.resinChance;
+  const resin = Math.random() < resinChanceFor(p);
   if (resin) p.resin++;
   learn(p, tr.max);
   emit({ type: 'fell', id, n, rare: tr.rare, resin, tree: sp, stop, fallMs: RULES.fallMs });
   // Les niveaux tombent avec l'arbre (au moment de l'impact au sol, pas avant)
   setTimeout(() => announce(id, before, p.lvl), stop + RULES.fallMs + 150);
-  setTimeout(() => { p.tree = newTree(p.lvl, p.dry >= RULES.pity); }, stop + RULES.regrowMs);
+  setTimeout(() => { p.tree = newTree(p.lvl, p.dry >= RULES.pity, rareChanceFor(p)); }, stop + RULES.regrowMs);
+}
+
+/** Remplit la jauge d'élan (si le talent Frénésie est pris) ; pleine, elle déclenche la Frénésie. */
+function addElan(id, n) {
+  const p = game.jobs[id];
+  if (!rank(p, 'frenesie') || inFrenzy(id)) return;
+  p.elan = Math.min(RULES.elanMax, p.elan + n);
+  if (p.elan >= RULES.elanMax) {
+    p.elan = 0;
+    p.frenzyUntil = performance.now() + frenzyMsFor(p);
+    emit({ type: 'frenzy', id, ms: frenzyMsFor(p) });
+    setTimeout(() => emit({ type: 'frenzy-end', id }), frenzyMsFor(p));
+  }
+}
+
+/** Prend un rang dans un talent, s'il reste des points et que le prérequis est rempli. */
+export function learnTalent(id, key) {
+  const p = game.jobs[id], t = JOB[id].talents?.find((x) => x.key === key);
+  if (!t || !canLearn(p, t)) return;
+  p.skills[key] = rank(p, key) + 1;
+  emit({ type: 'talent', id, talent: t, rank: p.skills[key] });
+  save();
 }
 
 let queued = null;
 export function strike(manual = false) {
-  const id = game.active, v = views[id], g0 = gesture(id), sp = JOB[id].speed ?? 1;
+  const id = game.active, v = views[id], g0 = gesture(id), sp = (JOB[id].speed ?? 1) * (inFrenzy(id) ? RULES.frenzySpeed : 1);
+  v.speed = sp; // le rendu joue le geste à la même vitesse
   // Geste accéléré : mêmes poses clés, joué plus vite (le rendu applique le même facteur)
   const g = { ...g0, lock: g0.lock / sp, impact: g0.impact / sp };
   const now = performance.now();
@@ -195,6 +227,12 @@ export function start() {
       const now = performance.now();
       const dt = Math.min(now - last, 60_000); // onglet en arrière-plan : on rattrape, dans une limite
       last = now;
+      // L'élan retombe quand on arrête de frapper (après un court répit)
+      for (const job of JOBS) {
+        const q = game.jobs[job.id];
+        if (job.mode === 'tree' && q.elan > 0 && !inFrenzy(job.id) && now - lastHit > RULES.elanGrace)
+          q.elan = Math.max(0, q.elan - (elanDecayFor(q) * dt) / 1000);
+      }
       for (const job of JOBS) {
         if (!IDLE || job.mode === 'tree') continue; // pas d'automatisation pour l'instant : elle viendra plus tard
         const every = intervalFor(game.jobs[job.id].lvl);

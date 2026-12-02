@@ -21,6 +21,20 @@ export const JOBS = [
       { key: 'resin', icon: 'resin', label: 'Résine', short: 'résine', hint: '12 % des arbres' },
       { key: 'rare', icon: 'bark@silver', label: 'Écorce d’argent', short: 'écorce', hint: 'sur un bouleau d’argent' },
     ],
+    // Talents : 1 point par niveau gagné. Même modèle pour tous les métiers (Puissance, Rendement, Flair, Élan),
+    // seul l'habillage change. `req` = talent requis (et son rang minimum).
+    talents: [
+      { key: 'bras', branch: 'puissance', name: 'Bras solide', desc: '+1 dégât par coup', max: 3 },
+      { key: 'oeil', branch: 'puissance', name: 'Œil du bûcheron', desc: '+4 % de coup net', max: 5 },
+      { key: 'puissant', branch: 'puissance', name: 'Coup puissant', desc: 'Coup net ×3 au lieu de ×2', max: 1, req: ['oeil', 2] },
+      { key: 'debitage', branch: 'rendement', name: 'Débitage', desc: '+1 bûche par arbre', max: 3 },
+      { key: 'resinier', branch: 'flair', name: 'Résinier', desc: '+6 % de résine', max: 3 },
+      { key: 'argent', branch: 'flair', name: 'Œil d’argent', desc: '+1 % d’arbres rares', max: 2, req: ['resinier', 1] },
+      { key: 'frenesie', branch: 'elan', name: 'Frénésie', desc: 'Jauge d’élan : pleine, dégâts ×2 et coups plus rapides', max: 1 },
+      { key: 'souffle', branch: 'elan', name: 'Souffle', desc: 'L’élan retombe 30 % moins vite', max: 2, req: ['frenesie', 1] },
+      { key: 'ferveur', branch: 'elan', name: 'Ferveur', desc: '+2 s de Frénésie', max: 2, req: ['frenesie', 1] },
+    ],
+    frenzy: { name: 'Frénésie', gauge: 'Élan' },
     // Forge : chaque outil se débloque à un niveau, puis se fabrique avec des ressources (équilibré au simulateur)
     tools: [
       { name: 'Hache de silex', metal: 'flint', desc: '1 dégât par coup', icon: 'axe@flint', lvl: 1, dmg: 1, cost: {} },
@@ -91,9 +105,13 @@ export const RULES = {
   rareChance: 0.01, // chaque arbre a 1 % de chances d'être une variante rare…
   pity: 100, // …et au plus tard le 100e arbre sans rare en est un (pas de malchance sans fin)
   resinChance: 0.12, // trouvaille : résine sur 12 % des arbres abattus
-  critBase: 0.05, // coup net : 5 % de chances au niveau 1…
-  critPerLvl: 0.01, // …+1 % par niveau : chaque niveau rapporte quelque chose de concret
+  critBase: 0.05, // coup net : 5 % de chances (le talent « Œil » en ajoute)
   critMult: 2,
+  // Élan → Frénésie
+  elanPerHit: 1, elanPerTree: 3, elanMax: 100, // environ 25 s de frappe continue pour la remplir
+  elanDecay: 8, // points perdus par seconde quand on ne frappe plus…
+  elanGrace: 900, // …après ce délai (ms) sans coup
+  frenzyMs: 5000, frenzyDmg: 2, frenzySpeed: 1.4,
   rareLogs: 3, // un arbre rare donne 3 fois plus de bûches, plus sa ressource rare
   xpPerHit: 1, // chaque coup donne un peu de maîtrise, l'arbre abattu en donne autant que ses PV
   hitStop: 80, // gel de l'image au coup final (ms) ; doublé pour un arbre rare
@@ -117,8 +135,30 @@ export const TREES = [
 export const TREE = Object.fromEntries(TREES.map((t) => [t.id, t]));
 /** Dégâts d'un coup avec le meilleur outil possédé. */
 export const damageFor = (job, tier) => job.tools[Math.max(0, tier - 1)]?.dmg ?? tier;
-/** Chance de coup net (critique) au niveau donné. */
-export const critFor = (lvl) => Math.min(0.5, RULES.critBase + RULES.critPerLvl * (lvl - 1));
+// ---------- Talents ----------
+export const BRANCHES = [
+  { key: 'puissance', name: 'Puissance' },
+  { key: 'rendement', name: 'Rendement' },
+  { key: 'flair', name: 'Flair' },
+  { key: 'elan', name: 'Élan' },
+];
+/** Rang d'un talent. */
+export const rank = (p, key) => p.skills?.[key] ?? 0;
+/** Points de talent : 1 par niveau gagné, moins ceux déjà dépensés. */
+export const pointsLeft = (p) => p.lvl - 1 - Object.values(p.skills ?? {}).reduce((a, b) => a + b, 0);
+/** Peut-on prendre un rang de plus dans ce talent ? */
+export const canLearn = (p, t) => pointsLeft(p) > 0 && rank(p, t.key) < t.max && (!t.req || rank(p, t.req[0]) >= t.req[1]);
+
+/** Dégâts d'un coup : outil + talent « Bras solide ». */
+export const hitFor = (job, p) => damageFor(job, p.tier) + rank(p, 'bras');
+/** Chance de coup net (critique). */
+export const critFor = (p) => Math.min(0.6, RULES.critBase + 0.04 * rank(p, 'oeil'));
+export const critMultFor = (p) => (rank(p, 'puissant') ? 3 : RULES.critMult);
+export const logsFor = (sp, p, rare) => (sp.logs + rank(p, 'debitage')) * (rare ? RULES.rareLogs : 1);
+export const resinChanceFor = (p) => RULES.resinChance + 0.06 * rank(p, 'resinier');
+export const rareChanceFor = (p) => RULES.rareChance + 0.01 * rank(p, 'argent');
+export const frenzyMsFor = (p) => RULES.frenzyMs + 2000 * rank(p, 'ferveur');
+export const elanDecayFor = (p) => RULES.elanDecay * (1 - 0.3 * rank(p, 'souffle'));
 /** Outil débloqué pile à ce niveau (pour fêter le palier), s'il y en a un. */
 export const unlockAt = (job, lvl) => job.tools.find((t) => t.lvl === lvl && t.lvl > 1) ?? null;
 /** Le joueur a-t-il de quoi fabriquer cet outil ? */
@@ -130,10 +170,10 @@ const rareOverride = (() => {
 })();
 
 /** Prochain arbre : surtout la dernière essence débloquée, parfois une plus ancienne ; 1 % de rares. */
-export function newTree(lvl, forceRare = false) {
+export function newTree(lvl, forceRare = false, rareChance = RULES.rareChance) {
   const open = TREES.filter((t) => t.lvl <= lvl && !t.off);
   const sp = Math.random() < 0.65 || open.length === 1 ? open[open.length - 1] : open[Math.floor(Math.random() * (open.length - 1))];
-  const rare = forceRare || Math.random() < (rareOverride ?? RULES.rareChance);
+  const rare = forceRare || Math.random() < (rareOverride ?? rareChance);
   const max = rare ? sp.hp * 2 : sp.hp;
   return { id: sp.id, rare, hp: max, max, hitAt: 0, fellAt: 0, spawnAt: performance.now() };
 }

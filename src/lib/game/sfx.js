@@ -96,6 +96,11 @@ export const sfx = {
   fanfare() {
     [523, 659, 784, 1047, 784, 1047].forEach((f, k) => tone({ type: k < 4 ? 'square' : 'triangle', from: f, dur: k === 5 ? 0.45 : 0.13, vol: 0.07, delay: k * 0.09 }));
   },
+  /** Frénésie : montée rapide + souffle de flamme. */
+  frenzy() {
+    [392, 523, 659, 784, 1047].forEach((f, k) => tone({ type: 'sawtooth', from: f, dur: 0.1, vol: 0.05, delay: k * 0.05 }));
+    noise({ type: 'bandpass', from: 400, to: 2400, q: 0.7, dur: 0.6, vol: 0.25, attack: 0.15 });
+  },
   /** Pièce du marchand. */
   coin() {
     tone({ type: 'square', from: 1318, dur: 0.06, vol: 0.05 });

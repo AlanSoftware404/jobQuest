@@ -107,6 +107,11 @@ export function build(t, v) {
   // La hache tenue est celle de la forge : son métal change à chaque nouvel outil
   const metal = JOB.bucheron.tools[Math.max(0, v.tier - 1)]?.metal ?? 'metal';
   const { head } = hero(f, 'bucheron', v.ms, v.from, 52, 63, 1, metal);
+  // Frénésie : la hache s'embrase (flammes qui lèchent le fer)
+  if (v.frenzy) for (let k = 0; k < 7; k++) {
+    const a = t * 0.9 + k * 0.9, r = 1.2 + ((t + k * 3) % 5) * 0.45;
+    f.spark(head.x + Math.cos(a) * r * 0.8, head.y - Math.abs(Math.sin(a)) * r, k % 3 === 0 ? GLOW.fire[4] : k % 3 === 1 ? GLOW.fire[3] : GLOW.fire[2], 0);
+  }
   // Hache toute neuve : elle brille un moment (éclats qui tournent autour du fer)
   const since = performance.now() - (v.forgedAt ?? -1e9);
   if (since < 2200) {

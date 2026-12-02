@@ -9,10 +9,10 @@
 <script>
   import { untrack } from 'svelte';
   import { SCENES, W, H, S, light } from '../game/scenes/index.js';
-  import { JOB, TREE, RULES, fmt, fmtRate, rateFor, damageFor, critFor, nextGoal } from '../game/jobs.js';
+  import { JOB, TREE, RULES, fmt, fmtRate, rateFor, hitFor, critFor, logsFor, rank, pointsLeft, nextGoal } from '../game/jobs.js';
   import { sfx } from '../game/sfx.js';
   import { icon, drawIcon } from '../game/icons.js';
-  import { game, views, onEvent, strike, buy } from '../game/game.svelte.js';
+  import { game, views, onEvent, strike, buy, inFrenzy } from '../game/game.svelte.js';
 
   let { job } = $props();
   let canvas, stage, counterIcon, goalBar;
@@ -36,6 +36,8 @@
   let goalPop = $state(0);
   let shake = $state(false);
   let quake = $state(''); // secousse de la chute : '', 'fall' ou 'rare'
+  let frenzy = $state(false); // Frénésie en cours (pour l'habillage de la scène)
+  const hasElan = $derived(!!JOB[job].talents && rank(p, 'frenesie') > 0);
   let uid = 0;
 
   // Invitation à cliquer, jusqu'au premier coup donné à la main
@@ -61,7 +63,8 @@
         // Les tas (bûches, gerbes…) suivent le stock réel ; le geste suit l'horloge, pas les images
         if (performance.now() < freezeUntil) return; // hit-stop
         v.stock = q.stock; v.by = q.by; v.tier = q.tier; v.tree = q.tree;
-        v.ms = v.start == null ? Infinity : (performance.now() - v.start) * (JOB[id].speed ?? 1);
+        v.ms = v.start == null ? Infinity : (performance.now() - v.start) * (v.speed ?? JOB[id].speed ?? 1);
+        v.frenzy = inFrenzy(id);
         sc.step(v);
         light(sc.build(t, v), pixels, { lights: sc.lights(t) });
         octx.putImageData(img, 0, 0);
@@ -82,6 +85,9 @@
     else if (e.type === 'hit') hitFx(e);
     else if (e.type === 'fell') fellFx(e);
     else if (e.type === 'level') levelFx(e);
+    else if (e.type === 'frenzy') { frenzy = true; banner(`${JOB[job].frenzy?.name ?? 'Frénésie'} !`, 'big'); sfx.frenzy(); }
+    else if (e.type === 'frenzy-end') frenzy = false;
+    else if (e.type === 'talent') sfx.level();
     else harvest(e);
   }));
 
@@ -159,9 +165,9 @@
    *  - palier (un outil se débloque) : grande bannière, fanfare ;
    *  - niveau ordinaire : petite bannière discrète, avec le bonus gagné.
    */
-  function levelFx({ lvl, unlock, crit }) {
+  function levelFx({ lvl, unlock, talent }) {
     if (unlock) { banner(`Niveau ${lvl} · ${unlock.name} à forger !`, 'big'); sfx.fanfare(); }
-    else { banner(`Niveau ${lvl} · coup net ${Math.round(crit * 100)} %`, 'small'); sfx.level(); }
+    else { banner(`Niveau ${lvl}${talent ? ' · +1 point de talent' : ''}`, 'small'); sfx.level(); }
   }
 
   function banner(text, size = 'big') {
@@ -211,7 +217,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <!-- (le bouton d'action sous la scène fait la même chose au clavier) -->
-<div class="stage" class:shake class:focused class:quake={quake === 'fall'} class:quake-rare={quake === 'rare'} bind:this={stage} onclick={hit}>
+<div class="stage" class:frenzy class:shake class:focused class:quake={quake === 'fall'} class:quake-rare={quake === 'rare'} bind:this={stage} onclick={hit}>
   <div role="img" aria-label="Scène de nuit : {JOB[job].place}">
     <canvas class="scene" bind:this={canvas} width={cam.w * S} height={cam.h * S}></canvas>
   </div>
@@ -226,7 +232,7 @@
       <canvas aria-hidden="true" bind:this={counterIcon} {@attach icon(res.icon, 4)}></canvas>
       <div>
         {#key pop}<b class:pop={pop > 0}>{fmt(p.stock)}</b>{/key}
-        <span>{sp ? `${res.short ?? res.label} · ${sp.logs * (tree.rare ? RULES.rareLogs : 1)} / arbre` : `${res.label} · +${fmtRate(rateFor(p))} / s`}</span>
+        <span>{sp ? `${res.short ?? res.label} · ${logsFor(sp, p, tree.rare)} / arbre` : `${res.label} · +${fmtRate(rateFor(p))} / s`}</span>
       </div>
     </div>
 
@@ -248,6 +254,14 @@
         </span>
       </span>
     </button>
+
+    <!-- Jauge d'élan : se remplit en frappant ; pleine, elle déclenche la Frénésie -->
+    {#if hasElan}
+      <div class="elan" class:on={frenzy} aria-label="{JOB[job].frenzy.gauge} : {Math.round(p.elan)} sur {RULES.elanMax}">
+        <span class="e-name">{frenzy ? `${JOB[job].frenzy.name} !` : JOB[job].frenzy.gauge}</span>
+        <span class="e-bar"><i style:width="{frenzy ? 100 : (p.elan / RULES.elanMax) * 100}%"></i></span>
+      </div>
+    {/if}
   </div>
 
   <!-- Vie de l'arbre : ce que chaque coup fait avancer -->
@@ -255,7 +269,7 @@
     <div class="treehp" class:rare={tree.rare} class:gone={tree.fellAt} style:left="{pct({ x: 103, y: 0 }).x}%" aria-label="{tree.rare ? sp.rare.name : sp.name} : {tree.hp} points de vie sur {tree.max}">
       <span class="tname">{tree.rare ? `✦ ${sp.rare.name}` : sp.name}</span>
       <span class="hpbar"><i style:width="{(tree.hp / tree.max) * 100}%"></i></span>
-      <span class="hpnum">{tree.hp} / {tree.max} PV · coup {damageFor(JOB[job], p.tier)} · net {Math.round(critFor(p.lvl) * 100)} %</span>
+      <span class="hpnum">{tree.hp} / {tree.max} PV · coup {hitFor(JOB[job], p)} · net {Math.round(critFor(p) * 100)} %</span>
     </div>
   {/if}
 
@@ -339,6 +353,26 @@
     50% { transform: translate(2px, -2px); }
     75% { transform: translate(-1px, 1px); }
   }
+
+  /* Frénésie : la scène s'embrase sur les bords */
+  .stage.frenzy::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    box-shadow: inset 0 0 40px 6px rgba(244, 120, 40, 0.55);
+    animation: blaze 0.5s steps(3) infinite alternate;
+  }
+  @keyframes blaze { to { box-shadow: inset 0 0 60px 10px rgba(255, 170, 60, 0.7); } }
+
+  .elan { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 8px; background: rgba(10, 8, 7, 0.82); border: 2px solid var(--ink); box-shadow: inset 0 0 0 1px #3a2c1e; }
+  .e-name { font-size: 16px; color: var(--text); min-width: 4.5em; }
+  .e-bar { flex: 1; height: 10px; position: relative; background: #070505; border: 1px solid #000; box-shadow: 0 0 0 1px var(--brass-lo); }
+  .e-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#ffd27a 0 30%, #e0702a 30% 70%, #9c3410 70%); transition: width 0.15s steps(4); }
+  .elan.on { box-shadow: inset 0 0 0 2px var(--ember), 0 0 18px rgba(244, 120, 40, 0.6); }
+  .elan.on .e-name { color: #ffe08a; font: 20px var(--title); }
+  .elan.on .e-bar i { animation: burn 0.3s steps(2) infinite alternate; }
+  @keyframes burn { to { filter: brightness(1.4); } }
 
   /* Vignette : les bords s'éteignent, la lumière reste sur le geste */
   .vignette {
@@ -511,6 +545,8 @@
     .g-text small { font-size: 12px; }
     .g-text em { font-size: 15px; }
     .g-parts { font-size: 12px; }
+    .elan { padding: 3px 6px; }
+    .e-name { font-size: 12px; }
     .g-bar { height: 5px; }
     .g-num { font-size: 14px; }
     .g-num small { font-size: 10px; }
