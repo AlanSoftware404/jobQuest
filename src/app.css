@@ -1,52 +1,62 @@
 /* ============================================================
-   IDENTITÉ — JobQuest
-   Mêmes couleurs que la palette des sprites (sprites.json).
+   IDENTITÉ — JobQuest, « Chronique sombre »
+   Bois, laiton et parchemin, la nuit. Titres en gothique pixel (Jacquard 24),
+   texte en VT323. Les couleurs reprennent les rampes du moteur d'éclairage.
    ============================================================ */
-@import '@fontsource/pixelify-sans/400.css';
-@import '@fontsource/pixelify-sans/600.css';
+@import '@fontsource/jacquard-24';
+@import '@fontsource/vt323';
 
 :root {
-  --ink: #22192b;
-  --ink-soft: #3a2e45;
-  --shadow: rgba(34, 25, 43, 0.35);
-  --paper: #f4ecd6;
-  --paper-light: #fffaf0;
-  --bg: #63a04a;
-  --bg-dark: #5b9644;
-  --green: #4f8f3a;
-  --yellow: #f0c24b;
-  --ochre: #c48a2c;
-  --red: #c8483c;
-  --blue: #3b5d8f;
-  --water: #3d7fa6;
-  --grey: #8e8e9a;
-  --font: 'Pixelify Sans', ui-monospace, monospace;
+  --night: #0b0908;
+  --wood: #1a1411;
+  --wood-2: #241c17;
+  --ink: #050404;
+  --brass: #b08a4a;
+  --brass-hi: #e6c47a;
+  --brass-lo: #5e4626;
+  --text: #cdb995;
+  --dim: #7d6a52;
+  --blood: #8e2b1e;
+  --ember: #f4ac34;
+  --title: 'Jacquard 24', serif;
+  --font: 'VT323', ui-monospace, monospace;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
 
-/* Le fond suit la saison (data-season sur <html>) */
-:root[data-season='ete'] { --bg: #7fb047; --bg-dark: #77a742; }
-:root[data-season='automne'] { --bg: #c9773a; --bg-dark: #bf6f35; }
-:root[data-season='hiver'] { --bg: #b9c6d6; --bg-dark: #b0bdcd; }
-
-html, body {
+body {
   margin: 0;
-  min-height: 100%;
-  font-family: var(--font);
-  font-size: 17px;
-  color: var(--ink);
-  /* Damier d'herbe pixel, sans image : deux verts très proches */
-  background-color: var(--bg);
-  background-image:
-    linear-gradient(45deg, var(--bg-dark) 25%, transparent 25%, transparent 75%, var(--bg-dark) 75%),
-    linear-gradient(45deg, var(--bg-dark) 25%, transparent 25%, transparent 75%, var(--bg-dark) 75%);
-  background-size: 16px 16px;
-  background-position: 0 0, 8px 8px;
-  transition: background-color 0.4s;
+  min-height: 100vh;
+  color: var(--text);
+  font: 21px/1.15 var(--font);
+  /* Lueur chaude venue d'en haut + fines lattes de bois */
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(244, 172, 52, 0.06), transparent 60%),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.012) 0 2px, transparent 2px 7px),
+    var(--night);
 }
 
-h1, h2, h3, p { margin: 0; }
+h1, h2, h3, h4, p { margin: 0; }
+canvas { display: block; image-rendering: pixelated; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px dashed var(--brass-hi); outline-offset: 3px; }
+
+/* Intertitre à filet pointillé (Outils, Besace…) */
+h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 8px;
+  font: normal 26px var(--title);
+  color: var(--brass);
+}
+h3::after {
+  content: '';
+  flex: 1;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--brass-lo) 0 4px, transparent 4px 8px);
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
