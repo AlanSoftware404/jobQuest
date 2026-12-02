@@ -24,6 +24,7 @@ const TINTS = {
   silver: { m: '#f2f6fc', M: '#9eacc2' },
   birch: { w: '#d8d0c0', W: '#7e786c' }, // bûche de bouleau : écorce claire
   amber: { y: '#f2b440', Y: '#c27a1e', z: '#7a4410' },
+  hot: { r: '#e8c84a', y: '#fff2b0' }, // flamme blanche (Ferveur)
 };
 
 // Remonte une grille de 2 lignes (les dessins d'origine étaient calés en haut)
@@ -65,6 +66,10 @@ export const ICONS = {
   // Trouvailles du bûcheron
   resin: ['............', '.....oo.....', '....oyyo....', '...oyyyYo...', '...oyyYYo...', '..oyyyYYzo..', '..oyYYYzzo..', '..oyYYzzzo..', '...oYzzzo...', '....oooo....', '............', '............'],
   bark: ['............', '..oooooo....', '.ommmmmMo...', 'omMMMMMmMo..', 'omMoooomMo..', 'omo....oMo..', 'omo....omo..', 'omMooooMmo..', '.omMMMMmo...', '..oooooo....', '............', '............'],
+  // Talents
+  eye: ['............', '............', '...oooooo...', '..oyyyyyyo..', '.oyyooooyyo.', 'oyyoMmmMoyyo', 'oyyoMooMoyyo', '.oyyooooyyo.', '..oyyyyyyo..', '...oooooo...', '............', '............'],
+  flame: ['.....o......', '....oro.....', '....oro..o..', '...orrro.oro', '..orryrro.ro', '..oryyyrorro', '.orryyyyrrro', '.oryyyyyyro.', '.oryyyyyyro.', '..oryyyyro..', '...oooooo...', '............'],
+  wind: ['............', '......ooo...', '.....oM..o..', '.........o..', 'oooooooooo..', 'oMMMMMMMM...', '............', 'ooooooooooo.', 'oMMMMMMMMMMo', '..........o.', '.......ooo..', '............'],
   empty: Array(12).fill('............'),
 };
 

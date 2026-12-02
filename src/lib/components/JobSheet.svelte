@@ -2,11 +2,12 @@
 <script>
   import { untrack } from 'svelte';
   import { icon } from '../game/icons.js';
-  import { xpFor, rankFor, fmt, canPay, BRANCHES, rank, pointsLeft, canLearn } from '../game/jobs.js';
-  import { game, buy, learnTalent } from '../game/game.svelte.js';
+  import { xpFor, rankFor, fmt, canPay, pointsLeft } from '../game/jobs.js';
+  import TalentTree from './TalentTree.svelte';
+  import { game, buy } from '../game/game.svelte.js';
 
   let { job } = $props();
-  let view = $state('forge'); // onglet du panneau : 'forge' ou 'talents'
+  let treeOpen = $state(false); // arbre de talents ouvert en grand
   const pts = $derived(job.talents ? pointsLeft(p) : 0);
   const p = $derived(game.jobs[job.id]);
   const need = $derived(xpFor(p.lvl));
@@ -51,33 +52,14 @@
     {/each}
   </ul>
 
-  <div class="views" role="tablist" aria-label="Panneau">
-    <button role="tab" class:on={view === 'forge'} aria-selected={view === 'forge'} onclick={() => (view = 'forge')}>Forge</button>
-    <button role="tab" class:on={view === 'talents'} aria-selected={view === 'talents'} onclick={() => (view = 'talents')}>
+  <!-- Forge en dessous ; l'arbre de talents s'ouvre en grand par-dessus le jeu -->
+  <div class="views">
+    <span class="here">Forge</span>
+    <button class:has={pts > 0} onclick={() => (treeOpen = true)}>
       Talents {#if pts > 0}<span class="pts">{pts}</span>{/if}
     </button>
   </div>
-
-  {#if view === 'talents'}
-    <p class="pts-line">{pts > 0 ? `${pts} point${pts > 1 ? 's' : ''} à dépenser` : 'Chaque niveau rapporte 1 point de talent.'}</p>
-    {#each BRANCHES as br (br.key)}
-      <h4>{br.name}</h4>
-      {#each job.talents.filter((t) => t.branch === br.key) as t (t.key)}
-        {@const r = rank(p, t.key)}
-        {@const locked = t.req && rank(p, t.req[0]) < t.req[1]}
-        {@const can = canLearn(p, t)}
-        <button class="talent" class:locked class:can class:maxed={r >= t.max} disabled={!can} onclick={() => learnTalent(job.id, t.key)}
-          title={locked ? `Requiert : ${job.talents.find((x) => x.key === t.req[0]).name} ${t.req[1]}` : can ? 'Prendre ce talent (1 point)' : ''}>
-          <span class="t-text">
-            <b>{t.name}</b>
-            <em>{locked ? `Requiert ${job.talents.find((x) => x.key === t.req[0]).name} (${t.req[1]})` : t.desc}</em>
-          </span>
-          <span class="pips" aria-label="Rang {r} sur {t.max}">{#each Array(t.max) as _, i (i)}<i class:on={i < r}></i>{/each}</span>
-          <span class="plus" aria-hidden="true">{r >= t.max ? '✓' : '+'}</span>
-        </button>
-      {/each}
-    {/each}
-  {:else}
+  {#if treeOpen}<TalentTree {job} onclose={() => (treeOpen = false)} />{/if}
   {#if p.tier > 0}
     <div class="owned" aria-label="Outils possédés">
       {#each job.tools.slice(0, p.tier) as tool (tool.name)}
@@ -112,7 +94,6 @@
       </button>
     {/if}
   {/each}
-  {/if}
 {:else}
 <h3>Outils</h3>
 <!-- Outils acquis : une ligne compacte d'icônes ; seuls les outils à venir prennent de la place -->
@@ -233,27 +214,14 @@
   .upg.mystery { opacity: 0.45; }
   /* Onglets du panneau */
   .views { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 14px 0 8px; }
-  .views button { font: 24px var(--title); color: var(--dim); background: #120e0c; border: 2px solid var(--ink); box-shadow: inset 0 0 0 1px #2e241b; padding: 4px 0 2px; cursor: pointer; }
-  .views button.on { color: var(--brass-hi); background: #2a1f17; box-shadow: inset 0 0 0 2px var(--brass); }
+  .views .here, .views button { font: 24px var(--title); text-align: center; padding: 4px 0 2px; border: 2px solid var(--ink); }
+  .views .here { color: var(--brass-hi); background: #2a1f17; box-shadow: inset 0 0 0 2px var(--brass-lo); }
+  .views button { color: var(--text); background: #120e0c; box-shadow: inset 0 0 0 1px var(--brass-lo); cursor: pointer; }
+  .views button:hover { color: var(--brass-hi); box-shadow: inset 0 0 0 2px var(--brass); }
+  .views button.has { color: #ffe8b0; box-shadow: inset 0 0 0 2px var(--ember); }
   .pts { display: inline-block; min-width: 22px; padding: 0 6px; margin-left: 4px; font: 18px var(--font); color: #fff1c2; background: var(--blood); border: 2px solid #000; vertical-align: 3px; animation: ptspulse 1s steps(4) infinite alternate; }
   @keyframes ptspulse { to { box-shadow: 0 0 12px rgba(244, 172, 52, 0.8); } }
   .pts-line { margin: 0 0 4px; color: var(--text); font-size: 17px; }
-
-  /* Talents */
-  h4 { margin: 10px 0 4px; font: normal 20px var(--title); color: var(--brass); }
-  .talent { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; margin-bottom: 5px; text-align: left; font: inherit; color: var(--text); background: #120e0c; border: 2px solid var(--ink); box-shadow: inset 0 0 0 1px #2e241b; }
-  .t-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-  .t-text b { font-weight: normal; font-size: 18px; color: var(--brass-hi); }
-  .t-text em { font-style: normal; font-size: 15px; color: var(--dim); }
-  .pips { display: flex; gap: 3px; }
-  .pips i { width: 9px; height: 9px; background: #070505; border: 1px solid var(--brass-lo); }
-  .pips i.on { background: var(--brass-hi); box-shadow: 0 0 6px rgba(244, 172, 52, 0.6); }
-  .plus { width: 26px; text-align: center; font-size: 22px; color: var(--dim); }
-  .talent.can { cursor: pointer; box-shadow: inset 0 0 0 1px var(--brass-lo); }
-  .talent.can .plus { color: #ffe8b0; }
-  .talent.can:hover { box-shadow: inset 0 0 0 2px var(--ember), 0 0 12px rgba(244, 172, 52, 0.3); }
-  .talent.locked { opacity: 0.45; }
-  .talent.maxed .plus { color: #9ab87a; }
 
   .upg.ready { animation: forge 1.1s steps(6) infinite; }
   .upg.ready .cost { color: #ffe8b0; font: 22px var(--title); }

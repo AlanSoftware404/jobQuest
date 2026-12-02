@@ -7,7 +7,7 @@
   import Besace from './lib/components/Besace.svelte';
   import ResetButton from './lib/components/ResetButton.svelte';
   import { game, start, strike } from './lib/game/game.svelte.js';
-  import { JOB, fmt, yieldFor, damageFor } from './lib/game/jobs.js';
+  import { JOB, fmt, yieldFor, hitFor } from './lib/game/jobs.js';
   import { icon } from './lib/game/icons.js';
 
   const job = $derived(JOB[game.active]);
@@ -37,10 +37,10 @@
       <SceneView job={game.active} />
       <div class="plaque">
         <span>✦ {job.place}</span>
-        <span class="coins" title="Deniers"><canvas aria-hidden="true" {@attach icon('coin', 2)}></canvas>{fmt(game.coins)} denier{game.coins > 1 ? 's' : ''}</span>
+        {#if job.mode !== 'tree'}<span class="coins" title="Deniers"><canvas aria-hidden="true" {@attach icon('coin', 2)}></canvas>{fmt(game.coins)} denier{game.coins > 1 ? 's' : ''}</span>{/if}
       </div>
       <button class="act" onclick={() => strike(true)}>
-        {job.verb} <span class="gain">{job.mode === 'tree' ? `−${damageFor(job, p.tier)} PV` : `+${yieldFor(p.tier, true)}`}</span>
+        {job.verb} <span class="gain">{job.mode === 'tree' ? `−${hitFor(job, p)} PV` : `+${yieldFor(p.tier, true)}`}</span>
       </button>
     </Frame>
 

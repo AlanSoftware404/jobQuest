@@ -24,15 +24,15 @@ export const JOBS = [
     // Talents : 1 point par niveau gagné. Même modèle pour tous les métiers (Puissance, Rendement, Flair, Élan),
     // seul l'habillage change. `req` = talent requis (et son rang minimum).
     talents: [
-      { key: 'bras', branch: 'puissance', name: 'Bras solide', desc: '+1 dégât par coup', max: 3 },
-      { key: 'oeil', branch: 'puissance', name: 'Œil du bûcheron', desc: '+4 % de coup net', max: 5 },
-      { key: 'puissant', branch: 'puissance', name: 'Coup puissant', desc: 'Coup net ×3 au lieu de ×2', max: 1, req: ['oeil', 2] },
-      { key: 'debitage', branch: 'rendement', name: 'Débitage', desc: '+1 bûche par arbre', max: 3 },
-      { key: 'resinier', branch: 'flair', name: 'Résinier', desc: '+6 % de résine', max: 3 },
-      { key: 'argent', branch: 'flair', name: 'Œil d’argent', desc: '+1 % d’arbres rares', max: 2, req: ['resinier', 1] },
-      { key: 'frenesie', branch: 'elan', name: 'Frénésie', desc: 'Jauge d’élan : pleine, dégâts ×2 et coups plus rapides', max: 1 },
-      { key: 'souffle', branch: 'elan', name: 'Souffle', desc: 'L’élan retombe 30 % moins vite', max: 2, req: ['frenesie', 1] },
-      { key: 'ferveur', branch: 'elan', name: 'Ferveur', desc: '+2 s de Frénésie', max: 2, req: ['frenesie', 1] },
+      { key: 'bras', icon: 'axe@iron', at: [80, 290], branch: 'puissance', name: 'Bras solide', desc: '+1 dégât par coup', max: 3 },
+      { key: 'oeil', icon: 'eye', at: [190, 290], branch: 'puissance', name: 'Œil du bûcheron', desc: '+4 % de coup net', max: 5 },
+      { key: 'puissant', icon: 'axe2@silver', at: [190, 150], branch: 'puissance', name: 'Coup puissant', desc: 'Coup net ×3 au lieu de ×2', max: 1, req: ['oeil', 2] },
+      { key: 'debitage', icon: 'log@birch', at: [330, 250], branch: 'rendement', name: 'Débitage', desc: '+1 bûche par arbre', max: 3 },
+      { key: 'resinier', icon: 'resin', at: [470, 290], branch: 'flair', name: 'Résinier', desc: '+6 % de résine', max: 3 },
+      { key: 'argent', icon: 'bark@silver', at: [470, 150], branch: 'flair', name: 'Œil d’argent', desc: '+1 % d’arbres rares', max: 2, req: ['resinier', 1] },
+      { key: 'frenesie', icon: 'flame', at: [660, 290], branch: 'elan', name: 'Frénésie', desc: 'Jauge d’élan : pleine, dégâts ×2 et coups plus rapides', max: 1 },
+      { key: 'souffle', icon: 'wind', at: [600, 150], branch: 'elan', name: 'Souffle', desc: 'L’élan retombe 30 % moins vite', max: 2, req: ['frenesie', 1] },
+      { key: 'ferveur', icon: 'flame@hot', at: [720, 150], branch: 'elan', name: 'Ferveur', desc: '+2 s de Frénésie', max: 2, req: ['frenesie', 1] },
     ],
     frenzy: { name: 'Frénésie', gauge: 'Élan' },
     // Forge : chaque outil se débloque à un niveau, puis se fabrique avec des ressources (équilibré au simulateur)
@@ -137,10 +137,10 @@ export const TREE = Object.fromEntries(TREES.map((t) => [t.id, t]));
 export const damageFor = (job, tier) => job.tools[Math.max(0, tier - 1)]?.dmg ?? tier;
 // ---------- Talents ----------
 export const BRANCHES = [
-  { key: 'puissance', name: 'Puissance' },
-  { key: 'rendement', name: 'Rendement' },
-  { key: 'flair', name: 'Flair' },
-  { key: 'elan', name: 'Élan' },
+  { key: 'puissance', name: 'Puissance', at: [135, 395] },
+  { key: 'rendement', name: 'Rendement', at: [330, 395] },
+  { key: 'flair', name: 'Flair', at: [470, 395] },
+  { key: 'elan', name: 'Élan', at: [660, 395] },
 ];
 /** Rang d'un talent. */
 export const rank = (p, key) => p.skills?.[key] ?? 0;
