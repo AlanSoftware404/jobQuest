@@ -14,7 +14,16 @@
   const p = $derived(game.jobs[game.active]);
 
   $effect(() => start());
+
+  // Barre d'espace = un coup (on ignore la répétition automatique de la touche maintenue)
+  function onKey(e) {
+    if (e.code !== 'Space' || e.repeat || e.target.closest?.('input, textarea')) return;
+    e.preventDefault();
+    strike(true);
+  }
 </script>
+
+<svelte:window onkeydown={onKey} />
 
 <main>
   <header>
@@ -31,14 +40,14 @@
         <span class="coins" title="Deniers"><canvas aria-hidden="true" {@attach icon('coin', 2)}></canvas>{fmt(game.coins)} denier{game.coins > 1 ? 's' : ''}</span>
       </div>
       <button class="act" onclick={() => strike(true)}>
-        {job.verb} <span class="gain">{job.mode === 'tree' ? `−${damageFor(p.tier)} PV` : `+${yieldFor(p.tier, true)}`}</span>
+        {job.verb} <span class="gain">{job.mode === 'tree' ? `−${damageFor(job, p.tier)} PV` : `+${yieldFor(p.tier, true)}`}</span>
       </button>
     </Frame>
 
     <Frame tag="aside" aria-label="Livre des métiers">
       <JobTabs />
       <JobSheet {job} />
-      <Besace />
+      {#if job.mode !== 'tree'}<Besace />{/if}
       <ResetButton />
     </Frame>
   </div>

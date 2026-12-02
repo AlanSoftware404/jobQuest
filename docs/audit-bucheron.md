@@ -113,3 +113,18 @@ Oui pour la plus grande partie du contenu à venir, à condition de bien choisir
 
 Point de vocabulaire : il n'y a presque pas de CSS dans les assets. Le CSS ne sert qu'aux cadres de
 l'interface ; tout le reste est du pixel art calculé (moteur d'éclairage) ou des grilles de lettres.
+
+---
+
+## Mis en place le 2 décembre (commit suivant cet audit)
+
+- Forge en échelle : 5 haches débloquées aux niveaux 1, 3, 6, 10 et 15, payées en bûches de bouleau,
+  résine et écorce d'argent. Le shop montre l'outil suivant en clair, le suivant en silhouette, le reste en « ??? ».
+- Objectif sous le compteur : « Niv. X · encore N niveaux » tant que l'outil est verrouillé, puis sa recette,
+  puis « Prêt à forger ! » (clic = forger).
+- Chaque niveau donne +1 % de coup net (×2 dégâts, « Coup net ! » doré et son dédié). Deux tailles de passage
+  de niveau : petite bannière en bas pour un niveau ordinaire, grande bannière + fanfare pour un palier.
+- Bouleau à 10 PV ; résine sur 12 % des arbres ; arbre rare garanti au plus tard au 100e arbre.
+- Geste 1,6 fois plus rapide (clic suivant après ~325 ms) ; barre d'espace pour frapper.
+- Panneau de droite : besace du métier (bûches, résine, écorce) au-dessus de la forge ; autres métiers grisés « bientôt ».
+- Rythme mesuré en jeu (clics continus) : hache de cuivre forgée à 37 s, hache de bronze à 1 min 41.

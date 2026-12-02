@@ -9,10 +9,11 @@
   {#each JOBS as job (job.id)}
     {@const on = game.active === job.id}
     {@const lvl = game.jobs[job.id].lvl}
-    <button class="tab" class:on role="tab" aria-selected={on} aria-label="{job.name}, niveau {lvl}" onclick={() => select(job.id)}>
+    {@const soon = job.mode !== 'tree'}
+    <button class="tab" class:on class:soon role="tab" aria-selected={on} disabled={soon} title={soon ? 'Bientôt' : undefined} aria-label="{job.name}, {soon ? 'bientôt' : `niveau ${lvl}`}" onclick={() => select(job.id)}>
       <canvas aria-hidden="true" {@attach icon(job.icon)}></canvas>
       <span class="name">{job.name}</span>
-      <span class="lvl" aria-hidden="true">niv. <b>{lvl}</b></span>
+      <span class="lvl" aria-hidden="true">{#if soon}bientôt{:else}niv. <b>{lvl}</b>{/if}</span>
     </button>
   {/each}
 </div>
@@ -40,4 +41,6 @@
   .lvl { font-size: 15px; line-height: 1; color: var(--text); }
   .lvl b { font-weight: normal; font-size: 20px; color: var(--brass-hi); }
   .tab:not(.on) .lvl b { color: var(--text); }
+  .tab.soon { cursor: default; opacity: 0.45; }
+  .tab.soon canvas { filter: grayscale(1); }
 </style>

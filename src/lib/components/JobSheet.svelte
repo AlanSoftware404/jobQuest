@@ -2,7 +2,7 @@
 <script>
   import { untrack } from 'svelte';
   import { icon } from '../game/icons.js';
-  import { xpFor, rankFor, fmt } from '../game/jobs.js';
+  import { xpFor, rankFor, fmt, canPay } from '../game/jobs.js';
   import { game, buy } from '../game/game.svelte.js';
 
   let { job } = $props();
@@ -36,6 +36,55 @@
 </div>
 <div class="xp"><span>Maîtrise</span><span>{p.xp} / {need}</span></div>
 
+{#if job.mode === 'tree'}
+  <!-- Métier « forge » : l'inventaire juste au-dessus de la forge, pour voir d'un coup d'œil ce qu'on peut payer -->
+  <h3>Besace</h3>
+  <ul class="inv">
+    {#each job.items as it (it.key)}
+      {@const n = p[it.key] ?? 0}
+      <li class:none={!n} title={it.hint ? `${it.label} — ${it.hint}` : it.label}>
+        <canvas aria-hidden="true" {@attach icon(it.icon, 3)}></canvas>
+        <span><b>{fmt(n)}</b>{it.label}</span>
+      </li>
+    {/each}
+  </ul>
+
+  <h3>Forge</h3>
+  {#if p.tier > 0}
+    <div class="owned" aria-label="Outils possédés">
+      {#each job.tools.slice(0, p.tier) as tool (tool.name)}
+        <span class="chip" class:cur={tool === job.tools[p.tier - 1]} title="{tool.name} : {tool.desc}"><canvas aria-hidden="true" {@attach icon(tool.icon, 2)}></canvas>{tool.name}</span>
+      {/each}
+    </div>
+  {/if}
+  {#if p.tier >= job.tools.length}<p class="all">Toutes les haches sont forgées.</p>{/if}
+  {#each job.tools as tool, k (tool.name)}
+    {#if k >= p.tier}
+      {@const open = p.lvl >= tool.lvl}
+      {@const next = k === p.tier}
+      {@const ready = next && open && canPay(p, tool.cost)}
+      {@const known = k <= p.tier + 1}
+      <!-- Échelle : l'outil suivant en clair, le suivant en silhouette, les autres en mystère -->
+      <button class="upg" class:next class:locked={!open} class:ready class:mystery={!known} disabled={!ready} onclick={() => buy(job.id, k)}
+        title={ready ? `Forger : ${tool.name}` : !open ? `Se débloque au niveau ${tool.lvl}` : 'Il manque des ressources'}>
+        <canvas aria-hidden="true" {@attach icon(tool.icon, 3, { silhouette: !open })}></canvas>
+        <span class="what">
+          {known ? tool.name : '???'}
+          <em>{#if !open}Niveau {tool.lvl}{#if known} · {tool.desc}{/if}{:else}{tool.desc}{/if}</em>
+          {#if open && known}
+            <span class="recipe">
+              {#each Object.entries(tool.cost) as [key, v] (key)}
+                {@const it = job.items.find((i) => i.key === key)}
+                <span class:ok={(p[key] ?? 0) >= v}><canvas aria-hidden="true" {@attach icon(it.icon, 2)}></canvas>{fmt(Math.min(p[key] ?? 0, v))}/{fmt(v)}</span>
+              {/each}
+            </span>
+          {/if}
+        </span>
+        <span class="cost">{ready ? 'Forger' : !open ? `🔒 ${tool.lvl}` : ''}</span>
+      </button>
+    {/if}
+  {/each}
+{:else}
 <h3>Outils</h3>
 <!-- Outils acquis : une ligne compacte d'icônes ; seuls les outils à venir prennent de la place -->
 <div class="owned" aria-label="Outils acquis">
@@ -57,6 +106,8 @@
   </button>
   {/if}
 {/each}
+
+{/if}
 
 <style>
   .sheet-head { display: flex; align-items: center; gap: 14px; }
@@ -132,4 +183,26 @@
   .upg.ready:hover { box-shadow: inset 0 0 0 1px var(--brass), 0 0 14px rgba(244, 172, 52, 0.2); }
   .upg.done { opacity: 0.55; }
   .upg.done .cost { color: #7aa060; }
+
+  /* Inventaire du métier */
+  .inv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 0 0 4px; padding: 0; list-style: none; }
+  .inv li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; background: #0d0a09; border: 2px solid var(--ink); box-shadow: inset 2px 2px 0 #000, inset -2px -2px 0 #2e241b; }
+  .inv canvas { width: 28px; height: 28px; flex: none; }
+  .inv span { display: flex; flex-direction: column; font-size: 13px; color: var(--dim); line-height: 1.05; min-width: 0; }
+  .inv b { font-weight: normal; font-size: 22px; color: var(--brass-hi); }
+  .inv li.none canvas { opacity: 0.35; }
+  .inv li.none b { color: var(--dim); }
+
+  /* Échelle de la forge */
+  .chip.cur { color: var(--brass-hi); border-color: var(--brass-lo); }
+  .recipe { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 3px; font-size: 16px; color: var(--dim); }
+  .recipe span { display: inline-flex; align-items: center; gap: 3px; }
+  .recipe canvas { width: 18px; height: 18px; }
+  .recipe .ok { color: #9ab87a; }
+  .upg.locked { opacity: 0.75; }
+  .upg.locked .cost { color: var(--dim); }
+  .upg.mystery { opacity: 0.45; }
+  .upg.ready { animation: forge 1.1s steps(6) infinite; }
+  .upg.ready .cost { color: #ffe8b0; font: 22px var(--title); }
+  @keyframes forge { 50% { box-shadow: inset 0 0 0 2px var(--ember), 0 0 18px rgba(244, 172, 52, 0.45); } }
 </style>

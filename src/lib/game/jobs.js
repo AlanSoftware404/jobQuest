@@ -8,16 +8,26 @@ export const JOBS = [
     id: 'bucheron',
     name: 'Bûcheron',
     mode: 'tree', // pas de travail automatique : on abat des arbres à la main, coup par coup
+    speed: 1.6, // geste accéléré : le clic suivant part vite, le jeu reste réactif
     verb: 'Abattre',
-    icon: 'axe',
+    icon: 'axe@flint',
     place: 'Clairière de Brumevieille',
     ranks: ['Apprenti des bois', 'Valet de coupe', 'Compagnon bûcheron', 'Maître forestier', 'Seigneur des futaies'],
-    res: { icon: 'log', label: 'Bûches' },
+    res: { icon: 'log@birch', label: 'Bûches de bouleau', short: 'bûches' },
     by: { icon: 'plank', label: 'Planches' },
+    // Inventaire propre au métier : ce que la forge réclame
+    items: [
+      { key: 'stock', icon: 'log@birch', label: 'Bûches de bouleau', short: 'bûches' },
+      { key: 'resin', icon: 'resin', label: 'Résine', short: 'résine', hint: '12 % des arbres' },
+      { key: 'rare', icon: 'bark@silver', label: 'Écorce d’argent', short: 'écorce', hint: 'sur un bouleau d’argent' },
+    ],
+    // Forge : chaque outil se débloque à un niveau, puis se fabrique avec des ressources (équilibré au simulateur)
     tools: [
-      { name: 'Hache de silex', desc: 'Le premier outil du bûcheron', icon: 'axe' },
-      { name: 'Hache de fer forgé', desc: 'Double la production', icon: 'axe2', cost: 120 },
-      { name: 'Scie de long', desc: 'Débloque les planches', icon: 'saw', cost: 500 },
+      { name: 'Hache de silex', desc: '1 dégât par coup', icon: 'axe@flint', lvl: 1, dmg: 1, cost: {} },
+      { name: 'Hache de cuivre', desc: '2 dégâts par coup', icon: 'axe@copper', lvl: 3, dmg: 2, cost: { stock: 15 } },
+      { name: 'Hache de bronze', desc: '3 dégâts par coup', icon: 'axe@bronze', lvl: 6, dmg: 3, cost: { stock: 45, resin: 2 } },
+      { name: 'Hache de fer', desc: '5 dégâts par coup', icon: 'axe2@iron', lvl: 10, dmg: 5, cost: { stock: 120, resin: 6 } },
+      { name: 'Hache d’argent', desc: '8 dégâts par coup', icon: 'axe2@silver', lvl: 15, dmg: 8, cost: { stock: 300, resin: 12, rare: 1 } },
     ],
   },
   {
@@ -78,7 +88,12 @@ export const RULES = {
   manualBonus: 2, // un geste à la main rapporte double
   sell: { every: 7, price: 3 }, // le marchand achète 7 unités pour 3 deniers
   by: { every: 4, price: 2 }, // 1 sous-produit pour 4 unités, vendu 2 deniers
-  rareChance: 0.01, // chaque arbre a 1 % de chances d'être une variante rare
+  rareChance: 0.01, // chaque arbre a 1 % de chances d'être une variante rare…
+  pity: 100, // …et au plus tard le 100e arbre sans rare en est un (pas de malchance sans fin)
+  resinChance: 0.12, // trouvaille : résine sur 12 % des arbres abattus
+  critBase: 0.05, // coup net : 5 % de chances au niveau 1…
+  critPerLvl: 0.01, // …+1 % par niveau : chaque niveau rapporte quelque chose de concret
+  critMult: 2,
   rareLogs: 3, // un arbre rare donne 3 fois plus de bûches, plus sa ressource rare
   xpPerHit: 1, // chaque coup donne un peu de maîtrise, l'arbre abattu en donne autant que ses PV
   hitStop: 80, // gel de l'image au coup final (ms) ; doublé pour un arbre rare
@@ -91,7 +106,7 @@ export const RULES = {
  * `look` décrit le dessin (écorce, feuillage, silhouette) ; `rare` la variante à 1 %.
  */
 export const TREES = [
-  { id: 'bouleau', name: 'Bouleau', lvl: 1, hp: 5, logs: 2, look: { bark: 'birch', leaf: 'leaf', shape: 'slim' },
+  { id: 'bouleau', name: 'Bouleau', lvl: 1, hp: 10, logs: 2, look: { bark: 'birch', leaf: 'leaf', shape: 'slim' },
     rare: { name: 'Bouleau d’argent', res: 'Écorce d’argent', leaf: 'silver' } },
   // Désactivés pour l'instant (off) : on peaufine la mécanique et l'interface sur une seule essence
   { id: 'chene', off: true, name: 'Chêne', lvl: 5, hp: 12, logs: 5, look: { bark: 'bark', leaf: 'oakleaf', shape: 'wide' },
@@ -100,8 +115,14 @@ export const TREES = [
     rare: { name: 'If ancestral', res: 'Sève d’if', leaf: 'silver' } },
 ];
 export const TREE = Object.fromEntries(TREES.map((t) => [t.id, t]));
-/** Dégâts d'un coup : 1 avec le premier outil, 2 avec le deuxième, 3 avec le troisième. */
-export const damageFor = (tier) => tier;
+/** Dégâts d'un coup avec le meilleur outil possédé. */
+export const damageFor = (job, tier) => job.tools[Math.max(0, tier - 1)]?.dmg ?? tier;
+/** Chance de coup net (critique) au niveau donné. */
+export const critFor = (lvl) => Math.min(0.5, RULES.critBase + RULES.critPerLvl * (lvl - 1));
+/** Outil débloqué pile à ce niveau (pour fêter le palier), s'il y en a un. */
+export const unlockAt = (job, lvl) => job.tools.find((t) => t.lvl === lvl && t.lvl > 1) ?? null;
+/** Le joueur a-t-il de quoi fabriquer cet outil ? */
+export const canPay = (p, cost) => Object.entries(cost ?? {}).every(([k, v]) => (p[k] ?? 0) >= v);
 
 /** Pour tester sans attendre : ?rare=0.5 dans l'adresse force 50 % d'arbres rares. */
 const rareOverride = (() => {
@@ -109,15 +130,15 @@ const rareOverride = (() => {
 })();
 
 /** Prochain arbre : surtout la dernière essence débloquée, parfois une plus ancienne ; 1 % de rares. */
-export function newTree(lvl) {
+export function newTree(lvl, forceRare = false) {
   const open = TREES.filter((t) => t.lvl <= lvl && !t.off);
   const sp = Math.random() < 0.65 || open.length === 1 ? open[open.length - 1] : open[Math.floor(Math.random() * (open.length - 1))];
-  const rare = Math.random() < (rareOverride ?? RULES.rareChance);
+  const rare = forceRare || Math.random() < (rareOverride ?? RULES.rareChance);
   const max = rare ? sp.hp * 2 : sp.hp;
   return { id: sp.id, rare, hp: max, max, hitAt: 0, fellAt: 0, spawnAt: performance.now() };
 }
 
-export const xpFor = (lvl) => Math.floor(10 * 1.35 ** (lvl - 1));
+export const xpFor = (lvl) => Math.floor(25 * 1.3 ** (lvl - 1));
 export const intervalFor = (lvl) => Math.max(RULES.minInterval, RULES.interval * RULES.speedup ** (lvl - 1));
 /** Unités produites par geste : ×2 avec le 2e outil. */
 export const yieldFor = (tier, manual = false) => (tier >= 2 ? 2 : 1) * (manual ? RULES.manualBonus : 1);
@@ -135,10 +156,35 @@ export const short = (n) => (n >= 1e4 ? `${Math.floor(n / 1e3)}k` : n >= 1e3 ? `
  * d'abord l'outil suivant (en deniers), puis, une fois tous les outils acquis, le rang suivant (en maîtrise).
  */
 export function nextGoal(job, p, coins) {
+  if (job.mode === 'tree') return forgeGoal(job, p);
   const tool = job.tools[p.tier];
   if (tool) return { kind: 'tool', k: p.tier, icon: tool.icon, label: tool.name, have: Math.min(coins, tool.cost), need: tool.cost, ready: coins >= tool.cost, unit: '✦' };
   // Tous les outils acquis : on vise le niveau suivant, et le rang qu'il apporte s'il en change
   const next = p.lvl + 1;
   const newRank = rankFor(job, next) !== rankFor(job, p.lvl) ? rankFor(job, next) : null;
   return { kind: 'level', icon: job.icon, label: newRank ? `Niveau ${next} : ${newRank}` : `Niveau ${next}`, have: p.xp, need: xpFor(p.lvl), ready: false, unit: 'xp' };
+}
+
+/**
+ * Objectif d'un métier « forge » : l'outil suivant.
+ *  - pas encore débloqué → on vise son niveau (jauge de maîtrise) ;
+ *  - débloqué → on vise sa recette (jauge de la ressource la moins avancée) ; « prêt » quand tout y est.
+ */
+function forgeGoal(job, p) {
+  const k = p.tier, tool = job.tools[k];
+  if (!tool) {
+    const next = p.lvl + 1;
+    const newRank = rankFor(job, next) !== rankFor(job, p.lvl) ? rankFor(job, next) : null;
+    return { kind: 'level', icon: job.icon, label: newRank ? `Niveau ${next} : ${newRank}` : `Niveau ${next}`, have: p.xp, need: xpFor(p.lvl), ready: false, unit: 'xp' };
+  }
+  if (p.lvl < tool.lvl) {
+    const gap = tool.lvl - p.lvl;
+    return { kind: 'unlock', k, icon: tool.icon, label: tool.name, sub: `Niv. ${tool.lvl}${gap > 1 ? ` · encore ${gap} niveaux` : ' · niveau suivant'}`, have: p.xp, need: xpFor(p.lvl), ready: false, unit: 'xp', locked: true };
+  }
+  const parts = Object.entries(tool.cost).map(([key, need]) => {
+    const it = job.items.find((i) => i.key === key);
+    return { key, need, have: Math.min(p[key] ?? 0, need), short: it?.short ?? key };
+  });
+  const worst = parts.reduce((a, b) => (b.have / b.need < a.have / a.need ? b : a), parts[0] ?? { have: 1, need: 1, short: '' });
+  return { kind: 'forge', k, icon: tool.icon, label: tool.name, parts, have: worst.have, need: worst.need, unit: worst.short, ready: canPay(p, tool.cost) };
 }

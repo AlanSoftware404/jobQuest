@@ -78,6 +78,24 @@ export const sfx = {
   chime() {
     [784, 988, 1319, 1568].forEach((f, k) => tone({ type: 'triangle', from: f, dur: 0.35, vol: 0.18, delay: 0.05 + k * 0.08 }));
   },
+  /** Coup net : un « ting » métallique par-dessus le coup. */
+  crit() {
+    tone({ type: 'triangle', from: 1760, to: 1500, dur: 0.18, vol: 0.12 });
+    noise({ type: 'highpass', from: 6000, dur: 0.05, vol: 0.12 });
+  },
+  /** Trouvaille (résine) : deux notes douces. */
+  find() {
+    tone({ type: 'sine', from: 880, dur: 0.12, vol: 0.14 });
+    tone({ type: 'sine', from: 1320, dur: 0.2, vol: 0.12, delay: 0.09 });
+  },
+  /** Niveau ordinaire : petite note montante. */
+  level() {
+    tone({ type: 'triangle', from: 660, to: 990, dur: 0.18, vol: 0.12 });
+  },
+  /** Palier / outil forgé : petite fanfare. */
+  fanfare() {
+    [523, 659, 784, 1047, 784, 1047].forEach((f, k) => tone({ type: k < 4 ? 'square' : 'triangle', from: f, dur: k === 5 ? 0.45 : 0.13, vol: 0.07, delay: k * 0.09 }));
+  },
   /** Pièce du marchand. */
   coin() {
     tone({ type: 'square', from: 1318, dur: 0.06, vol: 0.05 });

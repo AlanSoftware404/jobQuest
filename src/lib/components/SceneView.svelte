@@ -9,7 +9,7 @@
 <script>
   import { untrack } from 'svelte';
   import { SCENES, W, H, S, light } from '../game/scenes/index.js';
-  import { JOB, TREE, RULES, fmt, fmtRate, rateFor, damageFor, nextGoal } from '../game/jobs.js';
+  import { JOB, TREE, RULES, fmt, fmtRate, rateFor, damageFor, critFor, nextGoal } from '../game/jobs.js';
   import { sfx } from '../game/sfx.js';
   import { icon, drawIcon } from '../game/icons.js';
   import { game, views, onEvent, strike, buy } from '../game/game.svelte.js';
@@ -61,7 +61,7 @@
         // Les tas (bûches, gerbes…) suivent le stock réel ; le geste suit l'horloge, pas les images
         if (performance.now() < freezeUntil) return; // hit-stop
         v.stock = q.stock; v.by = q.by; v.tier = q.tier; v.tree = q.tree;
-        v.ms = v.start == null ? Infinity : performance.now() - v.start;
+        v.ms = v.start == null ? Infinity : (performance.now() - v.start) * (JOB[id].speed ?? 1);
         sc.step(v);
         light(sc.build(t, v), pixels, { lights: sc.lights(t) });
         octx.putImageData(img, 0, 0);
@@ -77,11 +77,11 @@
   // Effets, seulement pour le métier affiché
   $effect(() => onEvent((e) => {
     if (e.id !== job) return;
-    if (e.type === 'buy') banner(`Nouvel outil : ${e.tool.name}`);
+    if (e.type === 'buy') { banner(`${e.tool.name} forgée !`, 'big'); sfx.fanfare(); }
     else if (e.type === 'sell') sell(e.coins);
     else if (e.type === 'hit') hitFx(e);
     else if (e.type === 'fell') fellFx(e);
-    else if (e.type === 'level') banner(`Niveau ${e.lvl} !`);
+    else if (e.type === 'level') levelFx(e);
     else harvest(e);
   }));
 
@@ -104,10 +104,14 @@
   }
 
   /** Un coup sur l'arbre : son qui monte quand il faiblit, petit éclair, légère secousse. */
-  function hitFx({ hp, max }) {
+  function hitFx({ hp, max, crit, dmg }) {
+    doneHint(); // le premier coup, quel que soit le moyen (clic, bouton, barre d'espace), retire l'invitation
     sfx.hit(1 - hp / max);
+    if (crit) sfx.crit();
     const at = pct(scene.IMPACT), id = uid++;
-    flashes.push({ id, x: at.x, y: at.y, big: false });
+    flashes.push({ id, x: at.x, y: at.y, big: crit });
+    // Coup net : on le dit, en doré, là où la hache a mordu
+    if (crit) { floaters.push({ id, n: `Coup net ! −${dmg}`, x: at.x - 4, y: at.y - 4, crit: true }); setTimeout(() => (floaters = floaters.filter((f) => f.id !== id)), 900); }
     setTimeout(() => (flashes = flashes.filter((f) => f.id !== id)), 260);
     if (!still()) { shake = true; setTimeout(() => (shake = false), 120); }
   }
@@ -116,7 +120,7 @@
    * L'arbre tombe, en trois temps : gel de l'image + craquement, bascule + souffle,
    * impact au sol + secousse + bûches qui filent au compteur. Plus fort pour un arbre rare.
    */
-  function fellFx({ n, rare, tree: t, stop, fallMs, lvl }) {
+  function fellFx({ n, rare, resin, tree: t, stop, fallMs }) {
     freezeUntil = performance.now() + stop;
     sfx.crack(rare);
     setTimeout(() => sfx.whoosh(fallMs), stop);
@@ -129,9 +133,13 @@
       setTimeout(() => (floaters = floaters.filter((f) => f.id !== id)), 1000);
       pop++;
       fly(land, Math.min(rare ? 8 : 4, n));
-      if (rare) { sfx.chime(); banner(`✦ ${t.rare.name} ! +1 ${t.rare.res}`); }
-      else if (lvl) banner(`Niveau ${lvl} !`);
-      if (rare && lvl) setTimeout(() => banner(`Niveau ${lvl} !`), 1700);
+      if (rare) { sfx.chime(); banner(`✦ ${t.rare.name} ! +1 ${t.rare.res}`, 'big'); }
+      if (resin) {
+        const rid = uid++;
+        floaters.push({ id: rid, n: '+1 résine', x: at.x + 8, y: at.y - 2, find: true });
+        setTimeout(() => (floaters = floaters.filter((f) => f.id !== rid)), 1200);
+        setTimeout(() => sfx.find(), 120);
+      }
     }, stop + fallMs);
   }
 
@@ -146,10 +154,20 @@
     for (let k = 0; k < Math.min(3, coins); k++) launch('coin', sx, sy, ex, ey, sx + 30 + k * 12, sy + 10, 20, 420 + k * 70, k * 60);
   }
 
-  function banner(text) {
+  /**
+   * Passage de niveau, en deux tailles :
+   *  - palier (un outil se débloque) : grande bannière, fanfare ;
+   *  - niveau ordinaire : petite bannière discrète, avec le bonus gagné.
+   */
+  function levelFx({ lvl, unlock, crit }) {
+    if (unlock) { banner(`Niveau ${lvl} · ${unlock.name} à forger !`, 'big'); sfx.fanfare(); }
+    else { banner(`Niveau ${lvl} · coup net ${Math.round(crit * 100)} %`, 'small'); sfx.level(); }
+  }
+
+  function banner(text, size = 'big') {
     const id = uid++;
-    banners.push({ id, text });
-    setTimeout(() => (banners = banners.filter((b) => b.id !== id)), 1600);
+    banners.push({ id, text, size });
+    setTimeout(() => (banners = banners.filter((b) => b.id !== id)), size === 'big' ? 2200 : 1400);
   }
 
   /** Icônes de la ressource qui volent en arc du point d'impact jusqu'au compteur. */
@@ -181,11 +199,13 @@
   /** Cliquer dans la scène = donner un coup à la main. */
   function hit() {
     strike(true);
+  }
+  function doneHint() {
     if (hint) { hint = false; try { localStorage.setItem(HINT_KEY, '1'); } catch { /* tant pis */ } }
   }
   function buyGoal(e) {
     e.stopPropagation();
-    if (goal.kind === 'tool' && goal.ready) buy(job, goal.k);
+    if ((goal.kind === 'tool' || goal.kind === 'forge') && goal.ready) buy(job, goal.k);
   }
 </script>
 
@@ -206,20 +226,23 @@
       <canvas aria-hidden="true" bind:this={counterIcon} {@attach icon(res.icon, 4)}></canvas>
       <div>
         {#key pop}<b class:pop={pop > 0}>{fmt(p.stock)}</b>{/key}
-        <span>{res.label} · {sp ? `${sp.logs * (tree.rare ? RULES.rareLogs : 1)} / arbre` : `+${fmtRate(rateFor(p))} / s`}</span>
+        <span>{sp ? `${res.short ?? res.label} · ${sp.logs * (tree.rare ? RULES.rareLogs : 1)} / arbre` : `${res.label} · +${fmtRate(rateFor(p))} / s`}</span>
       </div>
     </div>
 
     <!-- Le prochain objectif : une seule chose à viser à la fois -->
     <button class="goal" class:ready={goal.ready} disabled={!goal.ready} onclick={buyGoal}
       aria-label="{goal.kind === 'tool' ? 'Prochain outil' : 'Prochain niveau'} : {goal.label}, {goal.have} sur {goal.need}">
-      <canvas aria-hidden="true" {@attach icon(goal.icon, 2)}></canvas>
+      {#key goal.icon + goal.locked}<canvas aria-hidden="true" {@attach icon(goal.icon, 3, { silhouette: goal.locked })}></canvas>{/key}
       <span class="g-text">
         <span class="g-top">
-          <small>{goal.ready ? 'Prêt à acheter !' : goal.kind === 'tool' ? 'Prochain outil' : 'Prochain niveau'}</small>
-          <span class="g-num">{fmt(goal.have)} <small>/ {fmt(goal.need)} {goal.unit}</small></span>
+          <small>{goal.ready ? (goal.kind === 'forge' ? 'Prêt à forger !' : 'Prêt à acheter !') : { tool: 'Prochain outil', unlock: goal.sub, forge: 'À forger', level: 'Prochain niveau' }[goal.kind]}</small>
+          {#if goal.kind !== 'forge'}<span class="g-num">{fmt(goal.have)} <small>/ {fmt(goal.need)} {goal.unit}</small></span>{/if}
         </span>
         <em>{goal.label}</em>
+        {#if goal.parts}
+          <span class="g-parts">{#each goal.parts as pt (pt.key)}<span class:ok={pt.have >= pt.need}>{fmt(pt.have)}/{fmt(pt.need)} {pt.short}</span>{/each}</span>
+        {/if}
         <span class="g-bar" bind:this={goalBar}>
           {#key goalPop}<i class:pop={goalPop > 0} style:width="{(goal.have / goal.need) * 100}%"></i>{/key}
         </span>
@@ -232,7 +255,7 @@
     <div class="treehp" class:rare={tree.rare} class:gone={tree.fellAt} style:left="{pct({ x: 103, y: 0 }).x}%" aria-label="{tree.rare ? sp.rare.name : sp.name} : {tree.hp} points de vie sur {tree.max}">
       <span class="tname">{tree.rare ? `✦ ${sp.rare.name}` : sp.name}</span>
       <span class="hpbar"><i style:width="{(tree.hp / tree.max) * 100}%"></i></span>
-      <span class="hpnum">{tree.hp} / {tree.max} · coup : {damageFor(p.tier)}</span>
+      <span class="hpnum">{tree.hp} / {tree.max} PV · coup {damageFor(JOB[job], p.tier)} · net {Math.round(critFor(p.lvl) * 100)} %</span>
     </div>
   {/if}
 
@@ -245,10 +268,10 @@
   {/if}
 
   {#each floaters as fl (fl.id)}
-    <span class="float" class:big={fl.big} style:left="{fl.x}%" style:top="{fl.y}%" aria-hidden="true">+{fl.n}</span>
+    <span class="float" class:big={fl.big} class:crit={fl.crit} class:find={fl.find} style:left="{fl.x}%" style:top="{fl.y}%" aria-hidden="true">{typeof fl.n === 'number' ? `+${fl.n}` : fl.n}</span>
   {/each}
   {#each banners as b (b.id)}
-    <div class="banner" aria-live="polite">{b.text}</div>
+    <div class="banner {b.size}" aria-live="polite">{b.text}</div>
   {/each}
 </div>
 
@@ -340,7 +363,7 @@
   @keyframes flash { from { opacity: 1; transform: translate(-50%, -50%) scale(0.6); } to { opacity: 0; transform: translate(-50%, -50%) scale(1.25); } }
 
   /* HUD : compteur puis objectif, empilés en haut à gauche */
-  .hud { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; width: min(37%, 280px); }
+  .hud { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; width: min(40%, 300px); }
   .counter {
     display: flex;
     align-items: center;
@@ -376,16 +399,18 @@
     box-shadow: inset 0 0 0 1px #3a2c1e, 0 6px 14px rgba(0, 0, 0, 0.45);
     cursor: default;
   }
-  .goal canvas { width: 28px; height: 28px; flex: none; }
+  .goal canvas { width: 36px; height: 36px; flex: none; }
   .g-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .g-text small { font-size: 13px; letter-spacing: 0.1em; color: var(--dim); text-transform: uppercase; }
-  .g-text em { font-style: normal; font-size: 18px; color: var(--brass-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .g-bar { position: relative; display: block; height: 8px; background: #070505; border: 1px solid #000; box-shadow: 0 0 0 1px var(--brass-lo); }
+  .g-text small { font-size: 15px; letter-spacing: 0.06em; color: var(--text); }
+  .g-text em { font-style: normal; font-size: 21px; color: var(--brass-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1; }
+  .g-parts { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 16px; color: var(--dim); }
+  .g-parts .ok { color: #9ab87a; }
+  .g-bar { position: relative; display: block; height: 10px; background: #070505; border: 1px solid #000; box-shadow: 0 0 0 1px var(--brass-lo); }
   .g-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#fff1c2 0 25%, #e6b04a 25% 65%, #a86a1e 65%); transition: width 0.35s steps(6); }
   .g-bar i.pop { animation: barpop 0.3s steps(3); }
   @keyframes barpop { 0% { filter: brightness(1.8); box-shadow: 0 0 10px rgba(244, 172, 52, 0.9); } }
   .g-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-  .g-num { font-size: 20px; color: var(--brass-hi); white-space: nowrap; line-height: 0.9; }
+  .g-num { font-size: 22px; color: var(--brass-hi); white-space: nowrap; line-height: 0.9; }
   .g-num small { font-size: 14px; color: var(--dim); letter-spacing: 0; text-transform: none; }
 
   /* Objectif atteignable : c'est le SEUL élément de l'écran qui pulse */
@@ -420,6 +445,8 @@
     animation: rise 1s steps(10) forwards;
   }
   .float.big { font-size: 50px; color: #fff1c2; text-shadow: 3px 3px 0 #000, -2px -2px 0 #000, 0 0 16px rgba(244, 172, 52, 0.8); animation-name: rise-big; }
+  .float.crit { font: 26px var(--title); color: #ffe08a; text-shadow: 2px 2px 0 #000, 0 0 12px rgba(244, 172, 52, 0.9); white-space: nowrap; animation-duration: 0.9s; }
+  .float.find { font-size: 22px; color: #f2b440; white-space: nowrap; animation-duration: 1.2s; }
   @keyframes rise {
     from { transform: translate(-50%, -100%); opacity: 1; }
     70% { opacity: 1; }
@@ -451,6 +478,19 @@
     z-index: 5;
     animation: banner 1.6s steps(8) forwards;
   }
+  /* Niveau ordinaire : discret, en bas de la scène, ne coupe pas l'action */
+  .banner.small {
+    top: auto;
+    bottom: 10px;
+    padding: 2px 14px 3px;
+    font: 20px var(--font);
+    color: var(--brass-hi);
+    background: rgba(10, 8, 7, 0.85);
+    border: 2px solid var(--ink);
+    box-shadow: inset 0 0 0 1px var(--brass-lo);
+    animation: toast 1.4s steps(6) forwards;
+  }
+  @keyframes toast { 0% { transform: translate(-50%, 30%); opacity: 0; } 15% { transform: translate(-50%, 0); opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
   @keyframes banner {
     0% { transform: translate(-50%, -30%) scale(1.4); opacity: 0; }
     15% { transform: translate(-50%, 0) scale(1); opacity: 1; }
@@ -467,9 +507,10 @@
     .counter b { font-size: 30px; }
     .counter span { font-size: 12px; }
     .goal { flex: 1; min-width: 0; padding: 3px 6px; gap: 5px; }
-    .goal canvas { width: 20px; height: 20px; }
-    .g-text small { font-size: 10px; }
-    .g-text em { font-size: 14px; }
+    .goal canvas { width: 24px; height: 24px; }
+    .g-text small { font-size: 12px; }
+    .g-text em { font-size: 15px; }
+    .g-parts { font-size: 12px; }
     .g-bar { height: 5px; }
     .g-num { font-size: 14px; }
     .g-num small { font-size: 10px; }

@@ -15,6 +15,17 @@ const IC = {
   c: '#b0603a', C: '#6a3420', // terre cuite
 };
 
+// Teintes : on remplace les couleurs du métal (m, M) ou du bois (w, W) d'une icône
+const TINTS = {
+  flint: { m: '#a09a8c', M: '#5e584e' },
+  copper: { m: '#e8955a', M: '#9a4e24' },
+  bronze: { m: '#dcb062', M: '#8e6a2a' },
+  iron: { m: '#c8ccd4', M: '#7a808e' },
+  silver: { m: '#f2f6fc', M: '#9eacc2' },
+  birch: { w: '#d8d0c0', W: '#7e786c' }, // bûche de bouleau : écorce claire
+  amber: { y: '#f2b440', Y: '#c27a1e', z: '#7a4410' },
+};
+
 // Remonte une grille de 2 lignes (les dessins d'origine étaient calés en haut)
 const center = (rows) => rows.map((r, i, a) => a[(i + 10) % 12]);
 
@@ -51,19 +62,25 @@ export const ICONS = {
   ore: ['............', '............', '....oooo....', '...onnnMo...', '..onyMnnMo..', '..oMnnnyMo..', '..onnMnnno..', '..oMynnMMo..', '...oMMMMo...', '....oooo....', '............', '............'],
   ingot: ['............', '............', '............', '............', '...oooooo...', '..oyyyyyYo..', '.oyYYYYYYzo.', '.oYYYYYYzzo.', '.oooooooooo.', '............', '............', '............'],
   coin: ['............', '...oooooo...', '..oyyyyyYo..', '.oyyYYYYyzo.', '.oyYyyyyYzo.', '.oyYyyyyYzo.', '.oyyYYYYzzo.', '..oYzzzzzo..', '...oooooo...', '............', '............', '............'],
+  // Trouvailles du bûcheron
+  resin: ['............', '.....oo.....', '....oyyo....', '...oyyyYo...', '...oyyYYo...', '..oyyyYYzo..', '..oyYYYzzo..', '..oyYYzzzo..', '...oYzzzo...', '....oooo....', '............', '............'],
+  bark: ['............', '..oooooo....', '.ommmmmMo...', 'omMMMMMmMo..', 'omMoooomMo..', 'omo....oMo..', 'omo....omo..', 'omMooooMmo..', '.omMMMMmo...', '..oooooo....', '............', '............'],
   empty: Array(12).fill('............'),
 };
 
 /** Dessine une icône sur un canvas (taille = 12 × scale). */
-export function drawIcon(cv, name, scale = 3) {
-  const g = ICONS[name] ?? ICONS.empty;
+export function drawIcon(cv, name, scale = 3, { silhouette = false } = {}) {
+  // « axe@copper » : l'icône axe, métal recoloré en cuivre (une icône dessinée, autant de variantes que de teintes)
+  const [base, tint] = String(name).split('@');
+  const g = ICONS[base] ?? ICONS.empty;
+  const pal = { ...IC, ...(TINTS[tint] ?? {}), ...(base === 'resin' ? TINTS.amber : {}) };
   cv.width = 12 * scale; cv.height = 12 * scale;
   const ctx = cv.getContext('2d');
   ctx.clearRect(0, 0, cv.width, cv.height);
   g.forEach((row, y) => [...row].forEach((c, x) => {
-    if (c !== '.' && IC[c]) { ctx.fillStyle = IC[c]; ctx.fillRect(x * scale, y * scale, scale, scale); }
+    if (c !== '.' && pal[c]) { ctx.fillStyle = silhouette ? (c === 'o' ? '#0a0807' : '#2a211a') : pal[c]; ctx.fillRect(x * scale, y * scale, scale, scale); }
   }));
 }
 
 /** Attachement Svelte : <canvas {@attach icon('axe')}></canvas> */
-export const icon = (name, scale = 3) => (cv) => drawIcon(cv, name, scale);
+export const icon = (name, scale = 3, opts) => (cv) => drawIcon(cv, name, scale, opts);

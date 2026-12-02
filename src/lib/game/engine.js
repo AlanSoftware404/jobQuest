@@ -45,7 +45,7 @@ export const RAMPS = {
   ring: ['#2a1d12', '#4f3826', '#6e5236', '#8d6c48', '#c48a42', '#f0bd6a'],
   fish: ['#0e1216', '#1c252c', '#2e3c46', '#4a5e6a', '#a08a6a', '#e6d2a8'],
   // Arbres à abattre
-  birch: ['#151517', '#3e3e43', '#7c7a78', '#bdb8ae', '#d29a68', '#f2cc98'],
+  birch: ['#151517', '#3e3e43', '#7c7a78', '#b0aba0', '#b88458', '#d8b488'], // teintes chaudes adoucies : le tronc ne sature plus près du feu
   leaf: ['#0f170c', '#1f3216', '#33501f', '#53722c', '#8a8226', '#c8b444'], // bouleau : feuillage clair, il se détache des sapins
   oakleaf: ['#0b100a', '#131c10', '#1d2b16', '#2a3d1f', '#5e5222', '#9a8434'],
   // Variantes rares : feuillage d'argent, feuillage d'or

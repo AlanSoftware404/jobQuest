@@ -3,7 +3,7 @@
 // Les 4 métiers travaillent en continu ; seul celui affiché est animé.
 // ============================================================
 import { untrack } from 'svelte';
-import { JOBS, JOB, RULES, TREE, xpFor, intervalFor, yieldFor, damageFor, newTree } from './jobs.js';
+import { JOBS, JOB, RULES, TREE, xpFor, intervalFor, yieldFor, damageFor, critFor, unlockAt, canPay, newTree } from './jobs.js';
 import { SCENES, newView } from './scenes/index.js';
 import { gesture, pose } from './heroes.js';
 
@@ -11,7 +11,7 @@ const KEY = 'jobquest:v1';
 /** Travail automatique des métiers. Coupé pendant qu'on peaufine la récolte à la main du bûcheron. */
 const IDLE = false;
 
-const freshJob = () => ({ lvl: 1, xp: 0, stock: 0, by: 0, tier: 1, pending: 0, byPending: 0, rare: 0 });
+const freshJob = () => ({ lvl: 1, xp: 0, stock: 0, by: 0, tier: 1, pending: 0, byPending: 0, rare: 0, resin: 0, dry: 0 });
 const fresh = () => ({
   active: JOBS[0].id,
   coins: 0,
@@ -28,7 +28,7 @@ function load() {
       const p = saved.jobs?.[id] ?? {};
       for (const k of Object.keys(base.jobs[id])) if (Number.isFinite(p[k])) base.jobs[id][k] = p[k];
     }
-    return { ...base, active: JOB[saved.active] ? saved.active : base.active, coins: Number(saved.coins) || 0 };
+    return { ...base, active: JOB[saved.active]?.mode === 'tree' ? saved.active : base.active, coins: Number(saved.coins) || 0 };
   } catch {
     return base;
   }
@@ -36,7 +36,7 @@ function load() {
 
 export const game = $state(load());
 // Métiers « arbre » : un arbre debout dès le départ (il n'est pas sauvegardé, on en fait pousser un neuf)
-for (const j of JOBS) if (j.mode === 'tree') game.jobs[j.id].tree = newTree(game.jobs[j.id].lvl);
+for (const j of JOBS) if (j.mode === 'tree') game.jobs[j.id].tree = newTree(game.jobs[j.id].lvl, game.jobs[j.id].dry >= RULES.pity);
 
 /** Vues des scènes (pose, particules) : changent 11 fois par seconde, donc hors du réactif. */
 export const views = Object.fromEntries(JOBS.map((j) => [j.id, newView()]));
@@ -99,40 +99,49 @@ function work(id, manual) {
   if (sold) emit({ type: 'sell', id, coins: sold });
 }
 
+/** Annonce les niveaux gagnés : palier (un outil se débloque) ou simple niveau (bonus de coup net). */
+function announce(id, from, to) {
+  const job = JOB[id];
+  for (let l = from + 1; l <= to; l++) emit({ type: 'level', id, lvl: l, unlock: job.mode === 'tree' ? unlockAt(job, l) : null, crit: critFor(l) });
+}
+
 /**
- * Un coup de hache sur l'arbre : il perd des PV. Au dernier, il tombe : gel d'image (hit-stop),
- * bascule, puis les bûches. Un nouvel arbre pousse peu après.
+ * Un coup de hache sur l'arbre : il perd des PV (double sur un coup net). Au dernier, il tombe :
+ * gel d'image (hit-stop), bascule, puis les bûches et parfois une trouvaille. Un nouvel arbre pousse peu après.
  */
 function chop(id) {
-  const p = game.jobs[id], tr = p.tree;
+  const p = game.jobs[id], tr = p.tree, job = JOB[id];
   if (!tr || tr.fellAt) return;
   const now = performance.now();
-  const dmg = Math.min(tr.hp, damageFor(p.tier));
+  const crit = Math.random() < critFor(p.lvl);
+  const dmg = Math.min(tr.hp, damageFor(job, p.tier) * (crit ? RULES.critMult : 1));
   tr.hp -= dmg;
   tr.hitAt = now;
-  let lvl = learn(p, RULES.xpPerHit);
-  emit({ type: 'hit', id, dmg, hp: tr.hp, max: tr.max, rare: tr.rare });
-  if (tr.hp > 0) { if (lvl) emit({ type: 'level', id, lvl }); return; }
+  const before = p.lvl;
+  learn(p, RULES.xpPerHit);
+  emit({ type: 'hit', id, dmg, crit, hp: tr.hp, max: tr.max, rare: tr.rare });
+  if (tr.hp > 0) return announce(id, before, p.lvl);
 
   const sp = TREE[tr.id];
   const stop = RULES.hitStop * (tr.rare ? 2 : 1);
   tr.fellAt = now + stop;
   const n = sp.logs * (tr.rare ? RULES.rareLogs : 1);
-  const sold = gain(p, n);
-  if (tr.rare) p.rare++;
-  lvl = learn(p, tr.max) ?? lvl;
-  emit({ type: 'fell', id, n, rare: tr.rare, tree: sp, stop, fallMs: RULES.fallMs, lvl });
-  if (sold) emit({ type: 'sell', id, coins: sold });
-  setTimeout(() => { p.tree = newTree(p.lvl); }, stop + RULES.regrowMs);
+  p.stock += n; // les bûches restent au joueur : elles paient la forge
+  if (tr.rare) { p.rare++; p.dry = 0; } else p.dry++;
+  const resin = Math.random() < RULES.resinChance;
+  if (resin) p.resin++;
+  learn(p, tr.max);
+  emit({ type: 'fell', id, n, rare: tr.rare, resin, tree: sp, stop, fallMs: RULES.fallMs });
+  // Les niveaux tombent avec l'arbre (au moment de l'impact au sol, pas avant)
+  setTimeout(() => announce(id, before, p.lvl), stop + RULES.fallMs + 150);
+  setTimeout(() => { p.tree = newTree(p.lvl, p.dry >= RULES.pity); }, stop + RULES.regrowMs);
 }
 
-/**
- * Geste animé du métier affiché : le fer touche au moment `impact` du geste, et on peut relancer
- * dès `lock` ; le nouveau geste repart alors de la pose courante (retour au repos interrompu).
- */
 let queued = null;
 export function strike(manual = false) {
-  const id = game.active, v = views[id], g = gesture(id);
+  const id = game.active, v = views[id], g0 = gesture(id), sp = JOB[id].speed ?? 1;
+  // Geste accéléré : mêmes poses clés, joué plus vite (le rendu applique le même facteur)
+  const g = { ...g0, lock: g0.lock / sp, impact: g0.impact / sp };
   const now = performance.now();
   const ms = v.start == null ? Infinity : now - v.start;
   const treeMode = JOB[id].mode === 'tree';
@@ -142,7 +151,7 @@ export function strike(manual = false) {
     if (manual && !queued) queued = setTimeout(() => { queued = null; strike(true); }, g.lock - ms + 5);
     return false;
   }
-  v.from = ms < g.keys[g.keys.length - 1][0] ? pose(id, ms, v.from) : null;
+  v.from = ms * sp < g.keys[g.keys.length - 1][0] ? pose(id, ms * sp, v.from) : null;
   v.start = now;
   v.ms = 0;
   setTimeout(() => {
@@ -159,9 +168,20 @@ export function select(id) {
 
 /** Achète l'outil k du métier : il faut avoir les précédents et assez de deniers. */
 export function buy(id, k) {
-  const p = game.jobs[id], tool = JOB[id].tools[k];
+  const job = JOB[id];
+  if (job.mode === 'tree') return forge(id, k);
+  const p = game.jobs[id], tool = job.tools[k];
   if (k !== p.tier || !tool || game.coins < tool.cost) return;
   game.coins -= tool.cost;
+  p.tier = k + 1;
+  emit({ type: 'buy', id, tool });
+}
+
+/** Forge : l'outil k, s'il est débloqué par le niveau et qu'on a toutes les ressources de sa recette. */
+function forge(id, k) {
+  const p = game.jobs[id], tool = JOB[id].tools[k];
+  if (k !== p.tier || !tool || p.lvl < tool.lvl || !canPay(p, tool.cost)) return;
+  for (const [key, v] of Object.entries(tool.cost)) p[key] -= v;
   p.tier = k + 1;
   emit({ type: 'buy', id, tool });
 }
