@@ -4,7 +4,7 @@
 // ============================================================
 import { backdrop, rng, GLOW, trace, bayer, S } from '../engine.js';
 import { W, H, sky, stars, moonDisc, mountains, farFog, lowFog, pine, tufts, pebbles, flames, embers, riseEmbers, fall, burst, bat } from '../decor.js';
-import { TREE, RULES } from '../jobs.js';
+import { TREE, RULES, JOB } from '../jobs.js';
 import { hero, gesture } from '../heroes.js';
 
 const HORIZON = 62;
@@ -104,7 +104,18 @@ export function build(t, v) {
 
   tree(f, t, v);
 
-  hero(f, 'bucheron', v.ms, v.from, 52, 63);
+  // La hache tenue est celle de la forge : son métal change à chaque nouvel outil
+  const metal = JOB.bucheron.tools[Math.max(0, v.tier - 1)]?.metal ?? 'metal';
+  const { head } = hero(f, 'bucheron', v.ms, v.from, 52, 63, 1, metal);
+  // Hache toute neuve : elle brille un moment (éclats qui tournent autour du fer)
+  const since = performance.now() - (v.forgedAt ?? -1e9);
+  if (since < 2200) {
+    const n = since < 900 ? 6 : 3;
+    for (let k = 0; k < n; k++) {
+      const a = since / 140 + (k * Math.PI * 2) / n, r = 2.2 + Math.sin(since / 90 + k) * 0.6;
+      f.spark(head.x + Math.cos(a) * r, head.y + Math.sin(a) * r, k % 2 ? GLOW.star[2] : '#ffe8b0', 0);
+    }
+  }
   for (const c of v.chips) { f.dot(c.x, c.y, 'ring', 3.2, 1); f.dot(c.x + 0.5, c.y, 'ring', 2.6, 1); }
   for (const l of v.leaves ?? []) f.dot(l.x, l.y, l.mat, 2.4 + (l.life % 6 < 3 ? 0.6 : 0), 1);
   for (const d of v.dust ?? []) puff(f, d);

@@ -77,7 +77,7 @@
   // Effets, seulement pour le métier affiché
   $effect(() => onEvent((e) => {
     if (e.id !== job) return;
-    if (e.type === 'buy') { banner(`${e.tool.name} forgée !`, 'big'); sfx.fanfare(); }
+    if (e.type === 'buy') { views[job].forgedAt = performance.now(); banner(`${e.tool.name} forgée !`, 'big'); sfx.fanfare(); }
     else if (e.type === 'sell') sell(e.coins);
     else if (e.type === 'hit') hitFx(e);
     else if (e.type === 'fell') fellFx(e);

@@ -23,11 +23,11 @@ export const JOBS = [
     ],
     // Forge : chaque outil se débloque à un niveau, puis se fabrique avec des ressources (équilibré au simulateur)
     tools: [
-      { name: 'Hache de silex', desc: '1 dégât par coup', icon: 'axe@flint', lvl: 1, dmg: 1, cost: {} },
-      { name: 'Hache de cuivre', desc: '2 dégâts par coup', icon: 'axe@copper', lvl: 3, dmg: 2, cost: { stock: 15 } },
-      { name: 'Hache de bronze', desc: '3 dégâts par coup', icon: 'axe@bronze', lvl: 6, dmg: 3, cost: { stock: 45, resin: 2 } },
-      { name: 'Hache de fer', desc: '5 dégâts par coup', icon: 'axe2@iron', lvl: 10, dmg: 5, cost: { stock: 120, resin: 6 } },
-      { name: 'Hache d’argent', desc: '8 dégâts par coup', icon: 'axe2@silver', lvl: 15, dmg: 8, cost: { stock: 300, resin: 12, rare: 1 } },
+      { name: 'Hache de silex', metal: 'flint', desc: '1 dégât par coup', icon: 'axe@flint', lvl: 1, dmg: 1, cost: {} },
+      { name: 'Hache de cuivre', metal: 'copper', desc: '2 dégâts par coup', icon: 'axe@copper', lvl: 3, dmg: 2, cost: { stock: 15 } },
+      { name: 'Hache de bronze', metal: 'bronze', desc: '3 dégâts par coup', icon: 'axe@bronze', lvl: 6, dmg: 3, cost: { stock: 45, resin: 2 } },
+      { name: 'Hache de fer', metal: 'metal', desc: '5 dégâts par coup', icon: 'axe2@iron', lvl: 10, dmg: 5, cost: { stock: 120, resin: 6 } },
+      { name: 'Hache d’argent', metal: 'argent', desc: '8 dégâts par coup', icon: 'axe2@silver', lvl: 15, dmg: 8, cost: { stock: 300, resin: 12, rare: 1 } },
     ],
   },
   {

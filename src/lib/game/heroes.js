@@ -164,14 +164,14 @@ function brush(f, i, j, size, fn) {
 }
 
 /** Fer de l'outil : chaque pixel fin va chercher sa couleur dans le dessin affiné, tourné (pas de trous). */
-function toolHead(f, head, ox, oy, d, depth) {
+function toolHead(f, head, ox, oy, d, depth, metal = 'metal') {
   const g = refine(head.rows), u0 = head.u0 * S, v0 = head.v0 * S;
   const n = { x: -d.y, y: d.x }; // perpendiculaire au manche (rotation de 90°)
   const ci = ox * S, cj = oy * S, R = Math.max(g.length, g[0].length) + 2;
   for (let j = Math.floor(cj - R); j <= cj + R; j++) for (let i = Math.floor(ci - R); i <= ci + R; i++) {
     const rx = i + 0.5 - ci, ry = j + 0.5 - cj;
     const c = g[Math.floor(rx * n.x + ry * n.y) + S / 2 + v0]?.[Math.floor(rx * d.x + ry * d.y) + u0];
-    if (c && c !== '.') f.px(i, j, TOOL_MAT[c][0], TOOL_MAT[c][1], depth);
+    if (c && c !== '.') f.px(i, j, TOOL_MAT[c][0] === 'metal' ? metal : TOOL_MAT[c][0], TOOL_MAT[c][1], depth);
   }
 }
 
@@ -179,7 +179,7 @@ function toolHead(f, head, ox, oy, d, depth) {
  * Dessine un travailleur en (ox, oy) au temps `ms` de son geste.
  * Renvoie la main et le bout de l'outil, en unités monde (le fil de pêche part de là).
  */
-export function hero(f, job, ms, from, ox, oy, depth = 1) {
+export function hero(f, job, ms, from, ox, oy, depth = 1, metal = 'metal') {
   const mats = MATS[job];
   const p = pose(job, ms, from);
   const r = rig(job, p, ox, oy);
@@ -217,6 +217,7 @@ export function hero(f, job, ms, from, ox, oy, depth = 1) {
   const hi = Math.floor(Hd.x * S), hj = Math.floor(Hd.y * S);
   brush(f, hi, hj, 4, (x, y, di, dj) => f.px(x, y, 'skin', 2.1 - (di + dj) * 0.18, depth));
 
-  if (tool.head) toolHead(f, tool.head, Hd.x + tool.L * d.x, Hd.y + tool.L * d.y, d, depth);
-  return { hand: { x: Hd.x, y: Hd.y }, tip: r.tip };
+  const head = { x: Hd.x + tool.L * d.x, y: Hd.y + tool.L * d.y };
+  if (tool.head) toolHead(f, tool.head, head.x, head.y, d, depth, metal);
+  return { hand: { x: Hd.x, y: Hd.y }, tip: r.tip, head };
 }
