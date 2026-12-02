@@ -8,6 +8,8 @@ import { SCENES, newView } from './scenes/index.js';
 import { gesture, pose } from './heroes.js';
 
 const KEY = 'jobquest:v1';
+/** Travail automatique des métiers. Coupé pendant qu'on peaufine la récolte à la main du bûcheron. */
+const IDLE = false;
 
 const freshJob = () => ({ lvl: 1, xp: 0, stock: 0, by: 0, tier: 1, pending: 0, byPending: 0, rare: 0 });
 const fresh = () => ({
@@ -174,7 +176,7 @@ export function start() {
       const dt = Math.min(now - last, 60_000); // onglet en arrière-plan : on rattrape, dans une limite
       last = now;
       for (const job of JOBS) {
-        if (job.mode === 'tree') continue; // pas d'automatisation pour ces métiers (elle viendra plus tard)
+        if (!IDLE || job.mode === 'tree') continue; // pas d'automatisation pour l'instant : elle viendra plus tard
         const every = intervalFor(game.jobs[job.id].lvl);
         timers[job.id] += dt;
         const due = Math.floor(timers[job.id] / every);

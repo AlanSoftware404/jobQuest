@@ -10,9 +10,9 @@
     {@const on = game.active === job.id}
     {@const lvl = game.jobs[job.id].lvl}
     <button class="tab" class:on role="tab" aria-selected={on} aria-label="{job.name}, niveau {lvl}" onclick={() => select(job.id)}>
-      <span class="lvl" aria-hidden="true">niv. {lvl}</span>
       <canvas aria-hidden="true" {@attach icon(job.icon)}></canvas>
-      {job.name}
+      <span class="name">{job.name}</span>
+      <span class="lvl" aria-hidden="true">niv. <b>{lvl}</b></span>
     </button>
   {/each}
 </div>
@@ -23,7 +23,8 @@
     position: relative;
     display: grid;
     place-items: center;
-    padding: 8px 0 4px;
+    gap: 1px;
+    padding: 7px 0 5px;
     cursor: pointer;
     background: #120e0c;
     border: 2px solid var(--ink);
@@ -34,6 +35,9 @@
   .tab:hover { color: var(--text); box-shadow: inset 0 0 0 2px var(--brass-lo); }
   .tab canvas { width: 36px; height: 36px; }
   .tab.on { background: #2a1f17; box-shadow: inset 0 0 0 2px var(--brass); color: var(--brass-hi); }
-  .lvl { position: absolute; top: 2px; right: 4px; font-size: 14px; color: var(--brass-lo); }
-  .on .lvl { color: var(--brass); }
+  .name { line-height: 1; }
+  /* Niveau : sous le nom, lisible (et non plus en petit dans le coin, par-dessus l'icône) */
+  .lvl { font-size: 15px; line-height: 1; color: var(--text); }
+  .lvl b { font-weight: normal; font-size: 20px; color: var(--brass-hi); }
+  .tab:not(.on) .lvl b { color: var(--text); }
 </style>

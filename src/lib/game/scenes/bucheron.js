@@ -54,7 +54,7 @@ const background = backdrop(W, H, (f) => {
   // Sol : herbe, chemin qui mène au feu
   f.each(0, HORIZON + 2, W, H, (x, y, i, j) => {
     const path = Math.abs(x - (72 + (y - 70) * 1.6)) < 9 + (y - HORIZON) * 0.6;
-    f.px(i, j, path ? 'ground' : 'grass', 0.8 + ((y - HORIZON) / 28) * 1.2 + (r() - 0.5) * 0.6, 3);
+    f.px(i, j, path ? 'ground' : 'grass', 0.8 + ((y - HORIZON) / 28) * 1.2 + (r() - 0.5) * 0.3, 3);
   });
   pebbles(f, [[66, 88], [118, 86], [104, 79], [140, 80], [31, 88]]);
 
@@ -176,12 +176,22 @@ function shape(sp, leafMat, lx, ly) {
     }
   }
   if (inside > 0) {
+    if (inside < 0.07) return ['out', 0]; // contour : l'arbre se détache du fond
     const clump = hash(Math.floor((lx + 40) / 2.2), Math.floor(ly / 2.2)) - 0.5;
     return [leafMat, 1.7 + lx * 0.06 + (ly - 16) * 0.025 + inside * 1.1 + clump * 1.0];
   }
+  // Branches qui partent du tronc vers le houppier
+  if (kind !== 'cone') {
+    for (const [y0, dir] of [[8, -1], [10.5, 1], [12.5, -1]]) {
+      const t = ly - y0;
+      if (t > 0 && t < 5 && Math.abs(lx - dir * (HALF * 0.6 + t * 0.9)) < 0.55 - t * 0.05) return [bark, bark === 'birch' ? 1.1 : 1.2];
+    }
+  }
   // Tronc
   const trunkTop = TRUNK[kind];
-  if (ly >= -0.01 && ly < trunkTop && Math.abs(lx) <= HALF - ly * 0.03) {
+  const half = HALF - ly * 0.03;
+  if (ly >= -0.01 && ly < trunkTop && Math.abs(lx) <= half) {
+    if (Math.abs(lx) > half - 0.45) return ['out', 0];
     if (bark === 'birch') {
       const mark = hash(Math.floor(ly * 1.4), Math.floor(lx + 4)) < 0.16;
       return ['birch', mark ? 0.3 : 1.6 + lx * 0.25];
@@ -208,8 +218,13 @@ function tree(f, t, v) {
   };
 
   // Souche (toujours là)
-  f.each(CUT.x - HALF - 0.4, CUT.y, CUT.x + HALF + 0.4, GROUND, (x, y, i, j) => {
-    if (Math.abs(x - CUT.x) > HALF + 0.2 + (y - CUT.y) * 0.04) return;
+  f.each(CUT.x - HALF - 4, CUT.y, CUT.x + HALF + 4, GROUND + 0.5, (x, y, i, j) => {
+    // Base évasée : les racines s'élargissent sur les 4 derniers pixels avant le sol
+    const flare = Math.max(0, y - (GROUND - 4)) ** 1.6 * 0.45;
+    const half = HALF + 0.1 + (y - CUT.y) * 0.03 + flare;
+    const ax = Math.abs(x - CUT.x);
+    if (ax > half) return;
+    if (ax > half - 0.45 && !(tr?.fellAt && y < CUT.y + 0.6)) return f.px(i, j, 'out', 0, 2);
     const n = notched(x, y);
     if (n === 1) return;
     if (n === 2) return f.px(i, j, 'ring', 2.8, 2);

@@ -46,7 +46,7 @@ export const RAMPS = {
   fish: ['#0e1216', '#1c252c', '#2e3c46', '#4a5e6a', '#a08a6a', '#e6d2a8'],
   // Arbres à abattre
   birch: ['#151517', '#3e3e43', '#7c7a78', '#bdb8ae', '#d29a68', '#f2cc98'],
-  leaf: ['#0a120a', '#132216', '#1d3320', '#2a4a2a', '#5a5a1e', '#9a9030'],
+  leaf: ['#0f170c', '#1f3216', '#33501f', '#53722c', '#8a8226', '#c8b444'], // bouleau : feuillage clair, il se détache des sapins
   oakleaf: ['#0b100a', '#131c10', '#1d2b16', '#2a3d1f', '#5e5222', '#9a8434'],
   // Variantes rares : feuillage d'argent, feuillage d'or
   silver: ['#12161e', '#28303e', '#4a5668', '#8494ac', '#c8a878', '#f4e6bc'],
@@ -291,8 +291,9 @@ export function light(f, out, { lights = [], rim = 1 } = {}) {
           if (fl > v) v = fl;
         }
         // Lumière chaude : on garde le modelé (cernes, creux, plis restent un cran plus sombres)
-        if (v + row2[(i + 1) & 3] * 0.3 > 0.72) q = v > 0.9 && s + row[i & 3] > 1.7 ? 5 : s + row[i & 3] > 1.1 ? 4 : 3;
-        else if (v + row[i & 3] * 0.3 > 0.4) q = Math.min(3, q + 1);
+        // Trame resserrée (0,14 au lieu de 0,3) : la bordure du halo reste nette au lieu de faire un damier
+        if (v + row2[(i + 1) & 3] * 0.14 > 0.74) q = v > 0.9 && s + row[i & 3] > 1.7 ? 5 : s + row[i & 3] > 1.1 ? 4 : 3;
+        else if (v + row[i & 3] * 0.14 > 0.42) q = Math.min(3, q + 1);
       }
       out[idx] = ramp[q];
     }

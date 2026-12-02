@@ -212,11 +212,11 @@
 
     <!-- Le prochain objectif : une seule chose à viser à la fois -->
     <button class="goal" class:ready={goal.ready} disabled={!goal.ready} onclick={buyGoal}
-      aria-label="{goal.kind === 'tool' ? 'Prochain outil' : 'Prochain rang'} : {goal.label}, {goal.have} sur {goal.need}">
+      aria-label="{goal.kind === 'tool' ? 'Prochain outil' : 'Prochain niveau'} : {goal.label}, {goal.have} sur {goal.need}">
       <canvas aria-hidden="true" {@attach icon(goal.icon, 2)}></canvas>
       <span class="g-text">
         <span class="g-top">
-          <small>{goal.ready ? 'Prêt à acheter !' : goal.kind === 'tool' ? 'Prochain outil' : 'Prochain rang'}</small>
+          <small>{goal.ready ? 'Prêt à acheter !' : goal.kind === 'tool' ? 'Prochain outil' : 'Prochain niveau'}</small>
           <span class="g-num">{fmt(goal.have)} <small>/ {fmt(goal.need)} {goal.unit}</small></span>
         </span>
         <em>{goal.label}</em>
@@ -238,7 +238,7 @@
 
   <button class="mute" onclick={(e) => { e.stopPropagation(); muted = sfx.toggle(); }} aria-label={muted ? 'Activer le son' : 'Couper le son'} title={muted ? 'Activer le son' : 'Couper le son'}>{muted ? '♪̸' : '♪'}</button>
 
-  {#if hint}
+  {#if hint && tree}
     <div class="hint" style:left="{pct(scene.IMPACT).x}%" style:top="{pct(scene.IMPACT).y}%" aria-hidden="true">
       <span>Frappe !</span>▼
     </div>
@@ -298,7 +298,7 @@
   .mute {
     position: absolute;
     right: 8px;
-    bottom: 8px;
+    top: 8px;
     width: 30px;
     height: 30px;
     font: 20px var(--font);
@@ -477,7 +477,7 @@
     .tname { font-size: 16px; }
     .hpbar { height: 6px; }
     .hpnum { font-size: 11px; }
-    .mute { bottom: auto; top: 6px; width: 24px; height: 24px; font-size: 15px; }
+    .mute { top: 6px; width: 24px; height: 24px; font-size: 15px; }
     .float { font-size: 22px; }
     .float.big { font-size: 34px; }
     .banner { font-size: 24px; }

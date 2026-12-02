@@ -36,8 +36,16 @@
 </div>
 <div class="xp"><span>Maîtrise</span><span>{p.xp} / {need}</span></div>
 
-<h3>Outils <span class="purse"><canvas aria-hidden="true" {@attach icon('coin', 2)}></canvas>{fmt(game.coins)}</span></h3>
+<h3>Outils</h3>
+<!-- Outils acquis : une ligne compacte d'icônes ; seuls les outils à venir prennent de la place -->
+<div class="owned" aria-label="Outils acquis">
+  {#each job.tools.slice(0, p.tier) as tool (tool.name)}
+    <span class="chip" title="{tool.name} : {tool.desc}"><canvas aria-hidden="true" {@attach icon(tool.icon, 2)}></canvas>{tool.name}</span>
+  {/each}
+</div>
+{#if p.tier >= job.tools.length}<p class="all">Tous les outils sont acquis.</p>{/if}
 {#each job.tools as tool, k (tool.name)}
+  {#if k >= p.tier}
   {@const owned = k < p.tier}
   {@const next = k === p.tier}
   {@const affordable = next && game.coins >= tool.cost}
@@ -47,6 +55,7 @@
     <span class="what">{tool.name}<em>{tool.desc}</em></span>
     <span class="cost">{owned ? '✓ acquis' : `${fmt(tool.cost)} ✦`}</span>
   </button>
+  {/if}
 {/each}
 
 <style>
@@ -97,10 +106,10 @@
   }
   .xp { display: flex; justify-content: space-between; font-size: 18px; color: var(--dim); }
 
-  /* Bourse à droite du filet d'« Outils » : on voit d'un coup d'œil ce qu'on peut acheter */
-  .purse { order: 2; display: flex; align-items: center; gap: 4px; font: 22px var(--font); color: var(--brass-hi); }
-  .purse canvas { width: 24px; height: 24px; }
-  h3::after { order: 1; }
+  .owned { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 4px; font-size: 16px; color: #9ab87a; background: #120e0c; border: 1px solid #2e3a22; }
+  .chip canvas { width: 20px; height: 20px; }
+  .all { margin: 0 0 6px; color: var(--dim); font-size: 17px; }
 
   .upg {
     display: flex;

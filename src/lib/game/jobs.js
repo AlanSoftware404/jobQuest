@@ -137,7 +137,8 @@ export const short = (n) => (n >= 1e4 ? `${Math.floor(n / 1e3)}k` : n >= 1e3 ? `
 export function nextGoal(job, p, coins) {
   const tool = job.tools[p.tier];
   if (tool) return { kind: 'tool', k: p.tier, icon: tool.icon, label: tool.name, have: Math.min(coins, tool.cost), need: tool.cost, ready: coins >= tool.cost, unit: '✦' };
-  const nextRankLvl = (Math.floor((p.lvl - 1) / 3) + 1) * 3 + 1;
-  const rank = job.ranks[Math.min(job.ranks.length - 1, Math.floor((nextRankLvl - 1) / 3))];
-  return { kind: 'rank', icon: job.icon, label: `${rank} (niv. ${nextRankLvl})`, have: p.xp, need: xpFor(p.lvl), ready: false, unit: 'xp' };
+  // Tous les outils acquis : on vise le niveau suivant, et le rang qu'il apporte s'il en change
+  const next = p.lvl + 1;
+  const newRank = rankFor(job, next) !== rankFor(job, p.lvl) ? rankFor(job, next) : null;
+  return { kind: 'level', icon: job.icon, label: newRank ? `Niveau ${next} : ${newRank}` : `Niveau ${next}`, have: p.xp, need: xpFor(p.lvl), ready: false, unit: 'xp' };
 }
