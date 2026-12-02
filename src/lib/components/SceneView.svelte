@@ -9,7 +9,8 @@
 <script>
   import { untrack } from 'svelte';
   import { SCENES, W, H, S, light } from '../game/scenes/index.js';
-  import { JOB, fmt, fmtRate, rateFor, nextGoal } from '../game/jobs.js';
+  import { JOB, TREE, RULES, fmt, fmtRate, rateFor, damageFor, nextGoal } from '../game/jobs.js';
+  import { sfx } from '../game/sfx.js';
   import { icon, drawIcon } from '../game/icons.js';
   import { game, views, onEvent, strike, buy } from '../game/game.svelte.js';
 
@@ -23,6 +24,10 @@
   const cam = $derived(scene.CAMERA ?? { x: 0, y: 0, w: W, h: H });
   const focused = $derived(!!scene.CAMERA);
   const goal = $derived(nextGoal(JOB[job], p, game.coins));
+  const tree = $derived(JOB[job].mode === 'tree' ? p.tree : null);
+  const sp = $derived(tree ? TREE[tree.id] : null);
+  let muted = $state(sfx.muted);
+  let freezeUntil = 0; // hit-stop : l'image se fige un court instant au coup final
 
   let floaters = $state([]);
   let banners = $state([]);
@@ -30,6 +35,7 @@
   let pop = $state(0);
   let goalPop = $state(0);
   let shake = $state(false);
+  let quake = $state(''); // secousse de la chute : '', 'fall' ou 'rare'
   let uid = 0;
 
   // Invitation à cliquer, jusqu'au premier coup donné à la main
@@ -53,7 +59,8 @@
       let t = 0;
       const frame = () => {
         // Les tas (bûches, gerbes…) suivent le stock réel ; le geste suit l'horloge, pas les images
-        v.stock = q.stock; v.by = q.by; v.tier = q.tier;
+        if (performance.now() < freezeUntil) return; // hit-stop
+        v.stock = q.stock; v.by = q.by; v.tier = q.tier; v.tree = q.tree;
         v.ms = v.start == null ? Infinity : performance.now() - v.start;
         sc.step(v);
         light(sc.build(t, v), pixels, { lights: sc.lights(t) });
@@ -72,6 +79,9 @@
     if (e.id !== job) return;
     if (e.type === 'buy') banner(`Nouvel outil : ${e.tool.name}`);
     else if (e.type === 'sell') sell(e.coins);
+    else if (e.type === 'hit') hitFx(e);
+    else if (e.type === 'fell') fellFx(e);
+    else if (e.type === 'level') banner(`Niveau ${e.lvl} !`);
     else harvest(e);
   }));
 
@@ -93,9 +103,42 @@
     if (lvl) banner(`Niveau ${lvl} !`);
   }
 
+  /** Un coup sur l'arbre : son qui monte quand il faiblit, petit éclair, légère secousse. */
+  function hitFx({ hp, max }) {
+    sfx.hit(1 - hp / max);
+    const at = pct(scene.IMPACT), id = uid++;
+    flashes.push({ id, x: at.x, y: at.y, big: false });
+    setTimeout(() => (flashes = flashes.filter((f) => f.id !== id)), 260);
+    if (!still()) { shake = true; setTimeout(() => (shake = false), 120); }
+  }
+
+  /**
+   * L'arbre tombe, en trois temps : gel de l'image + craquement, bascule + souffle,
+   * impact au sol + secousse + bûches qui filent au compteur. Plus fort pour un arbre rare.
+   */
+  function fellFx({ n, rare, tree: t, stop, fallMs, lvl }) {
+    freezeUntil = performance.now() + stop;
+    sfx.crack(rare);
+    setTimeout(() => sfx.whoosh(fallMs), stop);
+    setTimeout(() => {
+      sfx.thud(rare);
+      if (!still()) { quake = rare ? 'rare' : 'fall'; setTimeout(() => (quake = ''), rare ? 420 : 300); }
+      const land = { x: scene.IMPACT.x + 16, y: scene.IMPACT.y + 8 };
+      const at = pct(land), id = uid++;
+      floaters.push({ id, n, x: at.x, y: at.y - 6, big: true });
+      setTimeout(() => (floaters = floaters.filter((f) => f.id !== id)), 1000);
+      pop++;
+      fly(land, Math.min(rare ? 8 : 4, n));
+      if (rare) { sfx.chime(); banner(`✦ ${t.rare.name} ! +1 ${t.rare.res}`); }
+      else if (lvl) banner(`Niveau ${lvl} !`);
+      if (rare && lvl) setTimeout(() => banner(`Niveau ${lvl} !`), 1700);
+    }, stop + fallMs);
+  }
+
   /** Le marchand paie : des pièces partent du compteur et remplissent la jauge d'objectif. */
   function sell(coins) {
     goalPop++;
+    sfx.coin();
     if (!stage || !goalBar || !counterIcon || still()) return;
     const box = stage.getBoundingClientRect(), a = counterIcon.getBoundingClientRect(), b = goalBar.getBoundingClientRect();
     const sx = a.left - box.left + a.width / 2 - 10, sy = a.top - box.top + a.height / 2 - 10;
@@ -148,7 +191,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <!-- (le bouton d'action sous la scène fait la même chose au clavier) -->
-<div class="stage" class:shake class:focused bind:this={stage} onclick={hit}>
+<div class="stage" class:shake class:focused class:quake={quake === 'fall'} class:quake-rare={quake === 'rare'} bind:this={stage} onclick={hit}>
   <div role="img" aria-label="Scène de nuit : {JOB[job].place}">
     <canvas class="scene" bind:this={canvas} width={cam.w * S} height={cam.h * S}></canvas>
   </div>
@@ -163,7 +206,7 @@
       <canvas aria-hidden="true" bind:this={counterIcon} {@attach icon(res.icon, 4)}></canvas>
       <div>
         {#key pop}<b class:pop={pop > 0}>{fmt(p.stock)}</b>{/key}
-        <span>{res.label} · +{fmtRate(rateFor(p))} / s</span>
+        <span>{res.label} · {sp ? `${sp.logs * (tree.rare ? RULES.rareLogs : 1)} / arbre` : `+${fmtRate(rateFor(p))} / s`}</span>
       </div>
     </div>
 
@@ -184,6 +227,17 @@
     </button>
   </div>
 
+  <!-- Vie de l'arbre : ce que chaque coup fait avancer -->
+  {#if tree && sp}
+    <div class="treehp" class:rare={tree.rare} class:gone={tree.fellAt} style:left="{pct({ x: 103, y: 0 }).x}%" aria-label="{tree.rare ? sp.rare.name : sp.name} : {tree.hp} points de vie sur {tree.max}">
+      <span class="tname">{tree.rare ? `✦ ${sp.rare.name}` : sp.name}</span>
+      <span class="hpbar"><i style:width="{(tree.hp / tree.max) * 100}%"></i></span>
+      <span class="hpnum">{tree.hp} / {tree.max} · coup : {damageFor(p.tier)}</span>
+    </div>
+  {/if}
+
+  <button class="mute" onclick={(e) => { e.stopPropagation(); muted = sfx.toggle(); }} aria-label={muted ? 'Activer le son' : 'Couper le son'} title={muted ? 'Activer le son' : 'Couper le son'}>{muted ? '♪̸' : '♪'}</button>
+
   {#if hint}
     <div class="hint" style:left="{pct(scene.IMPACT).x}%" style:top="{pct(scene.IMPACT).y}%" aria-hidden="true">
       <span>Frappe !</span>▼
@@ -202,6 +256,60 @@
   .stage { position: relative; overflow: hidden; border: 3px solid var(--ink); cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
   .scene { display: block; width: 100%; height: auto; }
   .stage.shake { animation: shake 0.2s steps(4); }
+  .stage.quake { animation: quake 0.3s steps(6); }
+  .stage.quake-rare { animation: quake-rare 0.42s steps(8); }
+  @keyframes quake {
+    0% { transform: translate(0, 5px); }
+    20% { transform: translate(-4px, -3px); }
+    40% { transform: translate(3px, 2px); }
+    60% { transform: translate(-2px, -1px); }
+    80% { transform: translate(1px, 1px); }
+  }
+  @keyframes quake-rare {
+    0% { transform: translate(0, 8px); }
+    15% { transform: translate(-6px, -5px); }
+    30% { transform: translate(5px, 3px); }
+    45% { transform: translate(-4px, -2px); }
+    60% { transform: translate(3px, 2px); }
+    80% { transform: translate(-1px, -1px); }
+  }
+
+  /* Vie de l'arbre, au-dessus de la cime */
+  .treehp {
+    position: absolute;
+    top: 8px;
+    transform: translateX(-50%);
+    width: min(30%, 200px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .treehp.gone { opacity: 0; }
+  .tname { font: 24px var(--title); color: var(--brass-hi); text-shadow: 2px 2px 0 #000; line-height: 1; }
+  .treehp.rare .tname { color: #fff1c2; text-shadow: 2px 2px 0 #000, 0 0 12px rgba(244, 210, 120, 0.9); }
+  .hpbar { width: 100%; height: 10px; background: #070505; border: 2px solid #000; box-shadow: 0 0 0 1px var(--brass-lo); position: relative; }
+  .hpbar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#ffb070 0 30%, #d0602c 30% 70%, #8e2b1e 70%); transition: width 0.12s steps(3); }
+  .treehp.rare .hpbar i { background: linear-gradient(#fff1c2 0 30%, #e6c47a 30% 70%, #a8822e 70%); }
+  .hpnum { font-size: 15px; color: var(--dim); text-shadow: 1px 1px 0 #000; }
+
+  .mute {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    width: 30px;
+    height: 30px;
+    font: 20px var(--font);
+    color: var(--brass-hi);
+    background: rgba(10, 8, 7, 0.8);
+    border: 2px solid var(--ink);
+    box-shadow: inset 0 0 0 1px var(--brass-lo);
+    cursor: pointer;
+    z-index: 3;
+  }
+
   @keyframes shake {
     0% { transform: translate(3px, 2px); }
     25% { transform: translate(-3px, -1px); }
@@ -232,7 +340,7 @@
   @keyframes flash { from { opacity: 1; transform: translate(-50%, -50%) scale(0.6); } to { opacity: 0; transform: translate(-50%, -50%) scale(1.25); } }
 
   /* HUD : compteur puis objectif, empilés en haut à gauche */
-  .hud { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; width: min(46%, 330px); }
+  .hud { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; width: min(37%, 280px); }
   .counter {
     display: flex;
     align-items: center;
@@ -242,11 +350,11 @@
     border: 2px solid var(--ink);
     box-shadow: inset 0 0 0 2px var(--brass-lo), 0 6px 14px rgba(0, 0, 0, 0.45);
   }
-  .counter canvas { width: 56px; height: 56px; flex: none; }
+  .counter canvas { width: 44px; height: 44px; flex: none; }
   .counter b {
     display: block;
     font-weight: normal;
-    font-size: 58px;
+    font-size: 50px;
     line-height: 0.8;
     color: var(--brass-hi);
     text-shadow: 2px 2px 0 #000, 0 0 14px rgba(244, 172, 52, 0.25);
@@ -366,6 +474,10 @@
     .g-num { font-size: 14px; }
     .g-num small { font-size: 10px; }
     .hint { font-size: 20px; }
+    .tname { font-size: 16px; }
+    .hpbar { height: 6px; }
+    .hpnum { font-size: 11px; }
+    .mute { bottom: auto; top: 6px; width: 24px; height: 24px; font-size: 15px; }
     .float { font-size: 22px; }
     .float.big { font-size: 34px; }
     .banner { font-size: 24px; }

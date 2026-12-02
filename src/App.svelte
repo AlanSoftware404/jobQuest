@@ -6,7 +6,7 @@
   import JobSheet from './lib/components/JobSheet.svelte';
   import Besace from './lib/components/Besace.svelte';
   import { game, start, strike } from './lib/game/game.svelte.js';
-  import { JOB, fmt, yieldFor } from './lib/game/jobs.js';
+  import { JOB, fmt, yieldFor, damageFor } from './lib/game/jobs.js';
   import { icon } from './lib/game/icons.js';
 
   const job = $derived(JOB[game.active]);
@@ -30,7 +30,7 @@
         <span class="coins" title="Deniers"><canvas aria-hidden="true" {@attach icon('coin', 2)}></canvas>{fmt(game.coins)} denier{game.coins > 1 ? 's' : ''}</span>
       </div>
       <button class="act" onclick={() => strike(true)}>
-        {job.verb} <span class="gain">+{yieldFor(p.tier, true)}</span>
+        {job.verb} <span class="gain">{job.mode === 'tree' ? `−${damageFor(p.tier)} PV` : `+${yieldFor(p.tier, true)}`}</span>
       </button>
     </Frame>
 

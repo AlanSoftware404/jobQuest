@@ -3,13 +3,13 @@
 // Les 4 métiers travaillent en continu ; seul celui affiché est animé.
 // ============================================================
 import { untrack } from 'svelte';
-import { JOBS, JOB, RULES, xpFor, intervalFor, yieldFor } from './jobs.js';
+import { JOBS, JOB, RULES, TREE, xpFor, intervalFor, yieldFor, damageFor, newTree } from './jobs.js';
 import { SCENES, newView } from './scenes/index.js';
 import { gesture, pose } from './heroes.js';
 
 const KEY = 'jobquest:v1';
 
-const freshJob = () => ({ lvl: 1, xp: 0, stock: 0, by: 0, tier: 1, pending: 0, byPending: 0 });
+const freshJob = () => ({ lvl: 1, xp: 0, stock: 0, by: 0, tier: 1, pending: 0, byPending: 0, rare: 0 });
 const fresh = () => ({
   active: JOBS[0].id,
   coins: 0,
@@ -33,6 +33,8 @@ function load() {
 }
 
 export const game = $state(load());
+// Métiers « arbre » : un arbre debout dès le départ (il n'est pas sauvegardé, on en fait pousser un neuf)
+for (const j of JOBS) if (j.mode === 'tree') game.jobs[j.id].tree = newTree(game.jobs[j.id].lvl);
 
 /** Vues des scènes (pose, particules) : changent 11 fois par seconde, donc hors du réactif. */
 export const views = Object.fromEntries(JOBS.map((j) => [j.id, newView()]));
@@ -43,17 +45,15 @@ export function save() {
 
 // Événements de récolte et d'achat, pour les effets à l'écran (chiffres qui s'envolent, bannières…)
 const listeners = new Set();
-/** fn({ type: 'harvest' | 'sell' | 'buy', id, n, manual, lvl, coins, tool }) ; renvoie la fonction de désabonnement. */
+/** fn({ type: 'harvest' | 'hit' | 'fell' | 'level' | 'sell' | 'buy', id, … }) ; renvoie la fonction de désabonnement. */
 export function onEvent(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
 const emit = (e) => listeners.forEach((fn) => fn(e));
 
-/** Un geste de travail : production, ventes au marchand, maîtrise. */
-function work(id, manual) {
-  const p = game.jobs[id];
-  const n = yieldFor(p.tier, manual);
+/** Ajoute n unités au stock ; le marchand en achète une partie. Renvoie les deniers gagnés. */
+function gain(p, n) {
   p.stock += n;
   p.pending += n;
   let sold = 0;
@@ -62,31 +62,80 @@ function work(id, manual) {
     p.byPending += n;
     while (p.byPending >= RULES.by.every) { p.byPending -= RULES.by.every; p.by++; game.coins += RULES.by.price; sold += RULES.by.price; }
   }
-  p.xp += RULES.xpPerWork;
+  return sold;
+}
+
+/** Ajoute de la maîtrise ; renvoie le nouveau niveau s'il y en a un. */
+function learn(p, xp) {
+  p.xp += xp;
   let lvl = null;
   while (p.xp >= xpFor(p.lvl)) {
     p.xp -= xpFor(p.lvl);
     lvl = ++p.lvl;
   }
+  return lvl;
+}
+
+/** Un geste de travail : production, ventes au marchand, maîtrise. */
+function work(id, manual) {
+  const p = game.jobs[id];
+  const n = yieldFor(p.tier, manual);
+  const sold = gain(p, n);
+  const lvl = learn(p, RULES.xpPerWork);
   emit({ type: 'harvest', id, n, manual, lvl });
   if (sold) emit({ type: 'sell', id, coins: sold });
+}
+
+/**
+ * Un coup de hache sur l'arbre : il perd des PV. Au dernier, il tombe : gel d'image (hit-stop),
+ * bascule, puis les bûches. Un nouvel arbre pousse peu après.
+ */
+function chop(id) {
+  const p = game.jobs[id], tr = p.tree;
+  if (!tr || tr.fellAt) return;
+  const now = performance.now();
+  const dmg = Math.min(tr.hp, damageFor(p.tier));
+  tr.hp -= dmg;
+  tr.hitAt = now;
+  let lvl = learn(p, RULES.xpPerHit);
+  emit({ type: 'hit', id, dmg, hp: tr.hp, max: tr.max, rare: tr.rare });
+  if (tr.hp > 0) { if (lvl) emit({ type: 'level', id, lvl }); return; }
+
+  const sp = TREE[tr.id];
+  const stop = RULES.hitStop * (tr.rare ? 2 : 1);
+  tr.fellAt = now + stop;
+  const n = sp.logs * (tr.rare ? RULES.rareLogs : 1);
+  const sold = gain(p, n);
+  if (tr.rare) p.rare++;
+  lvl = learn(p, tr.max) ?? lvl;
+  emit({ type: 'fell', id, n, rare: tr.rare, tree: sp, stop, fallMs: RULES.fallMs, lvl });
+  if (sold) emit({ type: 'sell', id, coins: sold });
+  setTimeout(() => { p.tree = newTree(p.lvl); }, stop + RULES.regrowMs);
 }
 
 /**
  * Geste animé du métier affiché : le fer touche au moment `impact` du geste, et on peut relancer
  * dès `lock` ; le nouveau geste repart alors de la pose courante (retour au repos interrompu).
  */
+let queued = null;
 export function strike(manual = false) {
   const id = game.active, v = views[id], g = gesture(id);
   const now = performance.now();
   const ms = v.start == null ? Infinity : now - v.start;
-  if (ms < g.lock) return false;
+  const treeMode = JOB[id].mode === 'tree';
+  if (treeMode && (game.jobs[id].tree?.fellAt || !game.jobs[id].tree)) return false; // l'arbre tombe : on attend le suivant
+  if (ms < g.lock) {
+    // Un clic trop tôt n'est pas perdu : il part dès que le geste le permet (le jeu reste réactif)
+    if (manual && !queued) queued = setTimeout(() => { queued = null; strike(true); }, g.lock - ms + 5);
+    return false;
+  }
   v.from = ms < g.keys[g.keys.length - 1][0] ? pose(id, ms, v.from) : null;
   v.start = now;
   v.ms = 0;
   setTimeout(() => {
     SCENES[id].impact(v);
-    work(id, manual);
+    if (treeMode) chop(id);
+    else work(id, manual);
   }, g.impact);
   return true;
 }
@@ -114,6 +163,7 @@ export function start() {
       const dt = Math.min(now - last, 60_000); // onglet en arrière-plan : on rattrape, dans une limite
       last = now;
       for (const job of JOBS) {
+        if (job.mode === 'tree') continue; // pas d'automatisation pour ces métiers (elle viendra plus tard)
         const every = intervalFor(game.jobs[job.id].lvl);
         timers[job.id] += dt;
         const due = Math.floor(timers[job.id] / every);

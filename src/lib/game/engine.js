@@ -44,6 +44,13 @@ export const RAMPS = {
   wood: ['#17100b', '#2e2018', '#493424', '#644932', '#a6692f', '#e39d4c'],
   ring: ['#2a1d12', '#4f3826', '#6e5236', '#8d6c48', '#c48a42', '#f0bd6a'],
   fish: ['#0e1216', '#1c252c', '#2e3c46', '#4a5e6a', '#a08a6a', '#e6d2a8'],
+  // Arbres à abattre
+  birch: ['#151517', '#3e3e43', '#7c7a78', '#bdb8ae', '#d29a68', '#f2cc98'],
+  leaf: ['#0a120a', '#132216', '#1d3320', '#2a4a2a', '#5a5a1e', '#9a9030'],
+  oakleaf: ['#0b100a', '#131c10', '#1d2b16', '#2a3d1f', '#5e5222', '#9a8434'],
+  // Variantes rares : feuillage d'argent, feuillage d'or
+  silver: ['#12161e', '#28303e', '#4a5668', '#8494ac', '#c8a878', '#f4e6bc'],
+  goldleaf: ['#1a1408', '#352a10', '#5c481a', '#8e7128', '#d4a440', '#ffe294'],
 };
 
 // Couleurs émises (elles ignorent l'éclairage)
@@ -279,7 +286,8 @@ export function light(f, out, { lights = [], rim = 1 } = {}) {
         for (const l of L) {
           const dx = wx - l.x, dy = (wy - l.y) * 1.6;
           // Les faces tournées vers la flamme prennent plus de lumière
-          const fl = l.p * Math.exp(-(dx * dx + dy * dy) * l.k) * (dx < 0 ? 1 : 0.75);
+          // (transition douce de part et d'autre de la flamme : pas de cassure verticale)
+          const fl = l.p * Math.exp(-(dx * dx + dy * dy) * l.k) * (1 - 0.25 * Math.min(1, Math.max(0, dx / 6 + 0.5)));
           if (fl > v) v = fl;
         }
         // Lumière chaude : on garde le modelé (cernes, creux, plis restent un cran plus sombres)

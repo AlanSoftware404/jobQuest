@@ -13,4 +13,4 @@ export const SCENES = { bucheron, paysan, pecheur, mineur };
  * État visuel d'une scène, hors réactif : temps écoulé dans le geste (ms), pose de départ (from),
  * particules, et tas affichés.
  */
-export const newView = () => ({ ms: Infinity, start: null, from: null, embers: [], chips: [], stock: 0, by: 0, tier: 1 });
+export const newView = () => ({ ms: Infinity, start: null, from: null, embers: [], chips: [], leaves: [], dust: [], birds: [], stock: 0, by: 0, tier: 1, tree: null, landed: 0 });

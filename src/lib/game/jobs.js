@@ -7,6 +7,7 @@ export const JOBS = [
   {
     id: 'bucheron',
     name: 'Bûcheron',
+    mode: 'tree', // pas de travail automatique : on abat des arbres à la main, coup par coup
     verb: 'Abattre',
     icon: 'axe',
     place: 'Clairière de Brumevieille',
@@ -77,7 +78,43 @@ export const RULES = {
   manualBonus: 2, // un geste à la main rapporte double
   sell: { every: 7, price: 3 }, // le marchand achète 7 unités pour 3 deniers
   by: { every: 4, price: 2 }, // 1 sous-produit pour 4 unités, vendu 2 deniers
+  rareChance: 0.01, // chaque arbre a 1 % de chances d'être une variante rare
+  rareLogs: 3, // un arbre rare donne 3 fois plus de bûches, plus sa ressource rare
+  xpPerHit: 1, // chaque coup donne un peu de maîtrise, l'arbre abattu en donne autant que ses PV
+  hitStop: 80, // gel de l'image au coup final (ms) ; doublé pour un arbre rare
+  fallMs: 520, // durée de la bascule
+  regrowMs: 1100, // délai avant le nouvel arbre (la chute sert de respiration)
 };
+
+/**
+ * Essences d'arbres : chaque palier de niveau en débloque une nouvelle, plus dure et plus généreuse.
+ * `look` décrit le dessin (écorce, feuillage, silhouette) ; `rare` la variante à 1 %.
+ */
+export const TREES = [
+  { id: 'bouleau', name: 'Bouleau', lvl: 1, hp: 5, logs: 2, look: { bark: 'birch', leaf: 'leaf', shape: 'slim' },
+    rare: { name: 'Bouleau d’argent', res: 'Écorce d’argent', leaf: 'silver' } },
+  { id: 'chene', name: 'Chêne', lvl: 5, hp: 12, logs: 5, look: { bark: 'bark', leaf: 'oakleaf', shape: 'wide' },
+    rare: { name: 'Chêne ancien', res: 'Cœur de chêne', leaf: 'goldleaf' } },
+  { id: 'if', name: 'If', lvl: 15, hp: 30, logs: 12, look: { bark: 'post', leaf: 'pine', shape: 'cone' },
+    rare: { name: 'If ancestral', res: 'Sève d’if', leaf: 'silver' } },
+];
+export const TREE = Object.fromEntries(TREES.map((t) => [t.id, t]));
+/** Dégâts d'un coup : 1 avec le premier outil, 2 avec le deuxième, 3 avec le troisième. */
+export const damageFor = (tier) => tier;
+
+/** Pour tester sans attendre : ?rare=0.5 dans l'adresse force 50 % d'arbres rares. */
+const rareOverride = (() => {
+  try { const v = parseFloat(new URLSearchParams(location.search).get('rare')); return Number.isFinite(v) ? v : null; } catch { return null; }
+})();
+
+/** Prochain arbre : surtout la dernière essence débloquée, parfois une plus ancienne ; 1 % de rares. */
+export function newTree(lvl) {
+  const open = TREES.filter((t) => t.lvl <= lvl);
+  const sp = Math.random() < 0.65 || open.length === 1 ? open[open.length - 1] : open[Math.floor(Math.random() * (open.length - 1))];
+  const rare = Math.random() < (rareOverride ?? RULES.rareChance);
+  const max = rare ? sp.hp * 2 : sp.hp;
+  return { id: sp.id, rare, hp: max, max, hitAt: 0, fellAt: 0, spawnAt: performance.now() };
+}
 
 export const xpFor = (lvl) => Math.floor(10 * 1.35 ** (lvl - 1));
 export const intervalFor = (lvl) => Math.max(RULES.minInterval, RULES.interval * RULES.speedup ** (lvl - 1));

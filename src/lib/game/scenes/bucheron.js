@@ -2,13 +2,14 @@
 // Clairière de Brumevieille : nuit, lune, brume, feu de camp.
 // (scène d'origine de la maquette a-plus, redessinée au pixel fin)
 // ============================================================
-import { backdrop, rng, GLOW, trace } from '../engine.js';
-import { W, H, sky, stars, moonDisc, mountains, farFog, lowFog, pine, tufts, pebbles, flames, embers, riseEmbers, fall, burst } from '../decor.js';
+import { backdrop, rng, GLOW, trace, bayer, S } from '../engine.js';
+import { W, H, sky, stars, moonDisc, mountains, farFog, lowFog, pine, tufts, pebbles, flames, embers, riseEmbers, fall, burst, bat } from '../decor.js';
+import { TREE, RULES } from '../jobs.js';
 import { hero, gesture } from '../heroes.js';
 
 const HORIZON = 62;
 const MOON = { x: 128, y: 17 };
-const FIRE = { x: 90, y: 81 };
+const FIRE = { x: 102, y: 78 };
 const G = gesture('bucheron');
 /** Là où la hache mord : point de départ des gains affichés à l'écran. */
 export const IMPACT = { x: 75, y: 74 };
@@ -62,12 +63,6 @@ const background = backdrop(W, H, (f) => {
   for (const [x0, y0, x1, y1] of [[-5, 2, 4, 0.5], [-4, 0.5, 5, 2]])
     trace(FIRE.x + x0, FIRE.y + y0, FIRE.x + x1, FIRE.y + y1, (i, j) => { f.px(i, j, 'wood', 1.6, 2); f.px(i, j + 1, 'wood', 0.7, 2); });
 
-  // Souche : écorce striée, cernes sur le dessus
-  f.each(70, 76, 80, 85, (x, y, i, j) => {
-    if (x < 70.5 || x > 79.5) f.px(i, j, 'out', 0, 2);
-    else if (y < 77) f.px(i, j, 'ring', 2.4 - (Math.floor(Math.hypot((x - 75) / 2.4, (y - 76.5) * 2) * 2) % 2) * 0.6, 2);
-    else f.px(i, j, 'wood', 0.9 + (x - 70) / 9 - (i % 3 === 0 ? 0.4 : 0), 2);
-  });
   // Ombre portée du bûcheron (opposée au feu)
   f.each(36, 85, 54, 88, (x, y, i, j) => { if (((x - 45) / 9) ** 2 + ((y - 86.5) / 1.6) ** 2 < 1) f.px(i, j, 'ground', 0.1, 3); });
 
@@ -107,16 +102,13 @@ export function build(t, v) {
   flames(f, t, FIRE.x, FIRE.y, 13);
   embers(f, v.embers);
 
-  // Bûche posée sur la souche ; à l'impact, elle se fend en deux
-  const split = v.ms >= G.impact && v.ms < G.impact + 260;
-  for (const [x0, x1, dx] of split ? [[71, 74.5, -1], [75.5, 79, 1]] : [[71, 79, 0]])
-    f.each(x0 + dx, 73.5, x1 + dx, 76, (x, y, i, j) => {
-      const outline = y < 74 || x < x0 + dx + 0.5 || x > x1 + dx - 0.5;
-      f.px(i, j, outline ? 'out' : 'wood', outline ? 0 : 2.2 - (y - 74) * 0.6, 2);
-    });
+  tree(f, t, v);
 
   hero(f, 'bucheron', v.ms, v.from, 52, 63);
   for (const c of v.chips) { f.dot(c.x, c.y, 'ring', 3.2, 1); f.dot(c.x + 0.5, c.y, 'ring', 2.6, 1); }
+  for (const l of v.leaves ?? []) f.dot(l.x, l.y, l.mat, 2.4 + (l.life % 6 < 3 ? 0.6 : 0), 1);
+  for (const d of v.dust ?? []) puff(f, d);
+  for (const b of v.birds ?? []) bat(f, b.x, b.y, Math.floor(b.life / 3) % 2 === 0, 1);
   return f;
 }
 
@@ -129,8 +121,168 @@ export function lights(t) {
 export function step(v) {
   v.embers = riseEmbers(v.embers, FIRE.x, FIRE.y - 8);
   v.chips = fall(v.chips);
+  // L'arbre touche le sol : poussière, feuilles (et oiseaux pour un arbre rare)
+  const tr = v.tree;
+  if (tr?.fellAt && v.landed !== tr.fellAt && performance.now() >= tr.fellAt + RULES.fallMs) {
+    v.landed = tr.fellAt;
+    land(v, tr);
+  }
+  v.leaves = (v.leaves ?? []).filter((l) => {
+    l.vy = Math.min(l.vy + 0.05, 0.45); l.vx *= 0.95;
+    l.x += l.vx + Math.sin(l.life / 4 + l.ph) * 0.18; l.y += l.vy;
+    return --l.life > 0 && l.y < GROUND + 1;
+  });
+  v.dust = (v.dust ?? []).filter((d) => ((d.r += 0.28), (d.x += d.vx), (d.y -= 0.05), --d.life > 0));
+  v.birds = (v.birds ?? []).filter((b) => ((b.x += b.vx), (b.y += b.vy), (b.vy *= 0.98), --b.life > 0));
 }
 
 export function impact(v) {
-  burst(v.chips, IMPACT.x, IMPACT.y, 16, { vx: [-1.2, 1.9], vy: [-1.8, -4], life: 16 });
+  burst(v.chips, IMPACT.x + 1, IMPACT.y, 9, { vx: [-1.6, 0.6], vy: [-1.5, -3.4], life: 14 });
+}
+
+// ============================================================
+// L'arbre : souche fixe + partie haute qui tremble, penche, puis bascule.
+// Tout est calculé dans le repère de l'arbre (lx vers la droite, ly vers le haut depuis l'entaille),
+// puis tourné : on peut ainsi le faire tomber sans le redessiner.
+// ============================================================
+const GROUND = 86;
+const CUT = { x: 79, y: 74 }; // l'entaille, là où la hache mord
+const HALF = 2.4; // demi-largeur du tronc
+
+const hash = (a, b) => { const x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return x - Math.floor(x); };
+
+// Houppiers : cercles (cx, cy, rayon) dans le repère de l'arbre ; tout doit tenir dans le cadrage
+const CANOPY = {
+  slim: [[0, 17, 6.5], [-4.5, 13, 4.5], [4.5, 14, 4.5], [0, 23, 5], [-3, 20, 4], [3, 21, 4]],
+  wide: [[0, 16, 10], [-8.5, 12, 6.5], [8.5, 12, 6.5], [-4, 22, 7], [5, 22, 6.5], [0, 26, 5]],
+};
+const TRUNK = { slim: 15, wide: 12, cone: 6 };
+
+/** Matière et ombre d'un point de l'arbre (repère de l'arbre), ou null s'il n'y a rien. */
+function shape(sp, leafMat, lx, ly) {
+  const { shape: kind, bark } = sp.look;
+  // Feuillage
+  let inside = 0;
+  if (kind === 'cone') {
+    const top = 34;
+    if (ly > 4 && ly < top) {
+      const half = (top - ly) * 0.3 + ((ly % 5) < 1.6 ? 1.4 : 0);
+      if (Math.abs(lx) < half) inside = 1 - Math.abs(lx) / half;
+    }
+  } else {
+    for (const [cx, cy, r] of CANOPY[kind]) {
+      const d = Math.hypot(lx - cx, ly - cy) / r;
+      if (d < 1) inside = Math.max(inside, 1 - d);
+    }
+  }
+  if (inside > 0) {
+    const clump = hash(Math.floor((lx + 40) / 2.2), Math.floor(ly / 2.2)) - 0.5;
+    return [leafMat, 1.7 + lx * 0.06 + (ly - 16) * 0.025 + inside * 1.1 + clump * 1.0];
+  }
+  // Tronc
+  const trunkTop = TRUNK[kind];
+  if (ly >= -0.01 && ly < trunkTop && Math.abs(lx) <= HALF - ly * 0.03) {
+    if (bark === 'birch') {
+      const mark = hash(Math.floor(ly * 1.4), Math.floor(lx + 4)) < 0.16;
+      return ['birch', mark ? 0.3 : 1.6 + lx * 0.25];
+    }
+    return [bark, 1 + lx * 0.22 + (hash(Math.floor(lx * 2), Math.floor(ly / 3)) - 0.5) * 0.5];
+  }
+  return null;
+}
+
+function tree(f, t, v) {
+  const tr = v.tree;
+  const sp = tr && TREE[tr.id];
+  const now = performance.now();
+  const barkMat = sp?.look.bark ?? 'bark';
+
+  // Entaille : elle se creuse côté bûcheron à mesure que l'arbre perd ses PV
+  const depth = sp && !tr.fellAt ? (1 - tr.hp / tr.max) * HALF * 1.7 : 0;
+  const w = 0.7 + depth * 0.45;
+  const notched = (x, y) => {
+    const rel = Math.abs(y - CUT.y);
+    if (rel >= w) return 0;
+    const edge = CUT.x - HALF + depth * (1 - rel / w);
+    return x < edge ? 1 : x < edge + 0.5 ? 2 : 0; // 1 = creusé, 2 = bois frais au bord
+  };
+
+  // Souche (toujours là)
+  f.each(CUT.x - HALF - 0.4, CUT.y, CUT.x + HALF + 0.4, GROUND, (x, y, i, j) => {
+    if (Math.abs(x - CUT.x) > HALF + 0.2 + (y - CUT.y) * 0.04) return;
+    const n = notched(x, y);
+    if (n === 1) return;
+    if (n === 2) return f.px(i, j, 'ring', 2.8, 2);
+    if (tr?.fellAt && y < CUT.y + 0.6) return f.px(i, j, 'ring', 2.6 - (Math.floor(Math.hypot(x - CUT.x, 0) * 1.6) % 2) * 0.6, 2);
+    const lx = x - CUT.x;
+    if (barkMat === 'birch') return f.px(i, j, 'birch', hash(Math.floor(y * 1.4), Math.floor(lx + 4)) < 0.16 ? 0.3 : 1.3 + lx * 0.25, 2);
+    f.px(i, j, barkMat, 0.8 + lx * 0.22 + (hash(Math.floor(lx * 2), Math.floor(y / 3)) - 0.5) * 0.5, 2);
+  });
+  if (!sp) return;
+
+  // Pose de la partie haute
+  let a = 0, px = CUT.x, py = CUT.y, grow = 1, fade = null;
+  const spawn = now - tr.spawnAt;
+  if (spawn < 450) grow = 0.55 + 0.45 * (1 - (1 - spawn / 450) ** 3);
+  if (tr.fellAt && now >= tr.fellAt) {
+    const e = now - tr.fellAt, u = Math.min(1, e / RULES.fallMs);
+    a = (Math.PI / 2) * 0.97 * u * u;
+    if (e > RULES.fallMs) a -= Math.sin(Math.min(1, (e - RULES.fallMs) / 160) * Math.PI) * 0.06; // petit rebond
+    px = CUT.x + 3 * u; py = CUT.y + (GROUND - HALF - CUT.y) * u * u;
+    if (e > RULES.fallMs + 60) fade = (e - RULES.fallMs - 60) / 220; // l'arbre couché se change vite en bûches
+    if (fade >= 1) return;
+  } else {
+    const ratio = tr.hp / tr.max;
+    const since = now - tr.hitAt;
+    if (since < 320) a += Math.sin(since / 32) * (1 - since / 320) * (0.025 + (1 - ratio) * 0.05);
+    if (ratio < 0.34) a += 0.05 * (1 - ratio / 0.34); // il penche : la fin est proche
+  }
+
+  const leafMat = tr.rare ? sp.rare.leaf : sp.look.leaf;
+  const cos = Math.cos(a), sin = Math.sin(a);
+  const R = 46;
+  f.each(px - 16, py - R, px + R, Math.min(GROUND + 2, py + 16), (x, y, i, j) => {
+    const dx = x - px, dy = py - y;
+    const lx = dx * cos - dy * sin, ly = (dx * sin + dy * cos) / grow;
+    if (ly < 0) return;
+    if (spawn < 300 && bayer(i, j) > spawn / 300) return; // apparition tramée
+    if (fade != null && hash(i, j) < fade) return; // l'arbre couché se dissout en bûches
+    const s = shape(sp, leafMat, lx, ly);
+    if (!s) return;
+    if (!a && ly < w + 0.5) {
+      const n = notched(x, y);
+      if (n === 1) return;
+      if (n === 2) return f.px(i, j, 'ring', 2.8, 2);
+    }
+    f.px(i, j, s[0], s[1], 2);
+  });
+
+  // Arbre rare : quelques éclats qui scintillent dans le feuillage
+  if (tr.rare && !tr.fellAt) for (let k = 0; k < 7; k++) {
+    if ((t + k * 7) % 22 > 6) continue;
+    const lx = (hash(k, 3) - 0.5) * 18, ly = 16 + hash(k, 9) * 18;
+    f.spark(CUT.x + lx, CUT.y - ly * grow, (t + k) % 22 < 3 ? GLOW.star[2] : GLOW.star[1], 1);
+  }
+}
+
+/** L'arbre touche le sol : nuage de poussière, feuilles, copeaux ; des oiseaux s'envolent s'il est rare. */
+function land(v, tr) {
+  const sp = TREE[tr.id], rare = tr.rare;
+  const leafMat = rare ? sp.rare.leaf : sp.look.leaf;
+  for (let k = 0; k < (rare ? 9 : 5); k++)
+    v.dust.push({ x: CUT.x + 6 + k * 4.5 + Math.random() * 2, y: GROUND - 0.5, r: 0.8, vx: (Math.random() - 0.3) * 0.25, life: 16 + Math.floor(Math.random() * 6) });
+  for (let k = 0; k < (rare ? 26 : 10); k++)
+    v.leaves.push({ x: CUT.x + 14 + Math.random() * 24, y: GROUND - 6 - Math.random() * 10, vx: (Math.random() - 0.5) * 1.4, vy: -0.4 - Math.random() * 1.2, life: 40 + Math.floor(Math.random() * 25), ph: Math.random() * 6, mat: leafMat });
+  burst(v.chips, CUT.x + 12, GROUND - 3, rare ? 14 : 7, { vx: [-1, 1.6], vy: [-1.2, -2.6], life: 13 });
+  if (rare) for (let k = 0; k < 3; k++) v.birds.push({ x: CUT.x + 20 + k * 5, y: GROUND - 10 - k * 2, vx: -0.9 - k * 0.2, vy: -0.9, life: 50 });
+}
+
+/** Bouffée de poussière tramée (de plus en plus clairsemée). */
+function puff(f, d) {
+  const fade = d.life / 20;
+  f.each(d.x - d.r, d.y - d.r, d.x + d.r, d.y + d.r * 0.6, (x, y, i, j) => {
+    if (Math.hypot(x - d.x, (y - d.y) * 1.3) > d.r) return;
+    if (hash(i + d.life, j) > fade * 0.7) return;
+    f.px(i, j, 'ash', 1.6 + fade, 1);
+  });
 }
