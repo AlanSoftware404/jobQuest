@@ -4,19 +4,19 @@
   import { icon } from '../game/icons.js';
   import { game } from '../game/game.svelte.js';
 
-  const SIZE = 12;
+  // Seulement ce qu'on possède : des cases vides et grisées ne font que du bruit
   const slots = $derived.by(() => {
     const items = JOBS.flatMap((j) => [
       { icon: j.res.icon, label: j.res.label, n: game.jobs[j.id].stock },
       { icon: j.by.icon, label: j.by.label, n: game.jobs[j.id].by },
     ]);
     items.push({ icon: 'coin', label: 'Deniers', n: game.coins });
-    while (items.length < SIZE) items.push({ icon: 'empty', label: '', n: 0 });
-    return items;
+    return items.filter((s) => s.n > 0);
   });
 </script>
 
 <h3>Besace</h3>
+{#if !slots.length}<p class="empty">Rien encore. Au travail !</p>{/if}
 <ul class="slots">
   {#each slots as s, i (i)}
     <li class="slot" class:none={!s.n} title={s.label ? `${s.label} : ${fmt(s.n)}` : undefined} aria-label={s.label ? `${s.label} : ${fmt(s.n)}` : 'Case vide'}>
@@ -37,6 +37,7 @@
     border: 2px solid var(--ink);
     box-shadow: inset 2px 2px 0 #000, inset -2px -2px 0 #2e241b;
   }
+  .empty { margin: 0; color: var(--dim); font-size: 17px; }
   .slot canvas { width: 70%; }
   .slot.none canvas { opacity: 0.3; }
   .slot b {

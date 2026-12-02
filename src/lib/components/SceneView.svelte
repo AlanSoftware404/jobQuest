@@ -1,43 +1,64 @@
 <!--
-  Scène éclairée du métier affiché, avec son compteur de ressource bien en vue
-  et les effets de récolte : « +N » qui monte, icônes qui volent jusqu'au compteur,
-  secousse au coup donné à la main, bannière au passage de niveau.
+  Scène éclairée du métier affiché, construite comme un écran de jeu :
+  1. le geste et son impact (au centre, dans la lumière du feu),
+  2. ce qu'il rapporte (le compteur),
+  3. le prochain objectif (une seule jauge, qui pulse quand on peut l'atteindre),
+  le décor ne venant qu'après. Effets de récolte : éclair, « +N », icônes qui volent,
+  secousse au coup donné à la main, pièces du marchand qui remplissent la jauge.
 -->
 <script>
   import { untrack } from 'svelte';
   import { SCENES, W, H, S, light } from '../game/scenes/index.js';
-  import { JOB, fmt, fmtRate, rateFor } from '../game/jobs.js';
+  import { JOB, fmt, fmtRate, rateFor, nextGoal } from '../game/jobs.js';
   import { icon, drawIcon } from '../game/icons.js';
-  import { game, views, onEvent } from '../game/game.svelte.js';
+  import { game, views, onEvent, strike, buy } from '../game/game.svelte.js';
 
   let { job } = $props();
-  let canvas, stage, counterIcon;
+  let canvas, stage, counterIcon, goalBar;
 
   const p = $derived(game.jobs[job]);
   const res = $derived(JOB[job].res);
+  const scene = $derived(SCENES[job]);
+  // Cadrage : seulement si la scène en déclare un (sinon tout le monde 160×90)
+  const cam = $derived(scene.CAMERA ?? { x: 0, y: 0, w: W, h: H });
+  const focused = $derived(!!scene.CAMERA);
+  const goal = $derived(nextGoal(JOB[job], p, game.coins));
 
   let floaters = $state([]);
   let banners = $state([]);
+  let flashes = $state([]);
   let pop = $state(0);
+  let goalPop = $state(0);
   let shake = $state(false);
   let uid = 0;
 
-  // Boucle de rendu : construite et rallumée 11 fois par seconde
+  // Invitation à cliquer, jusqu'au premier coup donné à la main
+  const HINT_KEY = 'jobquest:hint-done';
+  let hint = $state(readHint());
+  function readHint() {
+    try { return !localStorage.getItem(HINT_KEY); } catch { return true; }
+  }
+
+  // Boucle de rendu : l'image complète est calculée hors écran, puis on n'en copie que le cadrage
   $effect(() => {
-    const id = job; // seule dépendance : on relance la boucle quand le métier change
+    const id = job, c = cam; // on relance la boucle quand le métier (donc le cadrage) change
     return untrack(() => {
-      const scene = SCENES[id], v = views[id], q = game.jobs[id];
+      const sc = SCENES[id], v = views[id], q = game.jobs[id];
+      const off = document.createElement('canvas');
+      off.width = W * S; off.height = H * S;
+      const octx = off.getContext('2d');
       const ctx = canvas.getContext('2d');
-      const img = ctx.createImageData(W * S, H * S);
+      const img = octx.createImageData(W * S, H * S);
       const pixels = new Uint32Array(img.data.buffer);
       let t = 0;
       const frame = () => {
         // Les tas (bûches, gerbes…) suivent le stock réel ; le geste suit l'horloge, pas les images
         v.stock = q.stock; v.by = q.by; v.tier = q.tier;
         v.ms = v.start == null ? Infinity : performance.now() - v.start;
-        scene.step(v);
-        light(scene.build(t, v), pixels, { lights: scene.lights(t) });
-        ctx.putImageData(img, 0, 0);
+        sc.step(v);
+        light(sc.build(t, v), pixels, { lights: sc.lights(t) });
+        octx.putImageData(img, 0, 0);
+        ctx.drawImage(off, c.x * S, c.y * S, c.w * S, c.h * S, 0, 0, c.w * S, c.h * S);
         t++;
       };
       frame();
@@ -46,23 +67,40 @@
     });
   });
 
-  // Effets de récolte, seulement pour le métier affiché
+  // Effets, seulement pour le métier affiché
   $effect(() => onEvent((e) => {
     if (e.id !== job) return;
     if (e.type === 'buy') banner(`Nouvel outil : ${e.tool.name}`);
+    else if (e.type === 'sell') sell(e.coins);
     else harvest(e);
   }));
 
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Point monde → pourcentage dans le cadre affiché. */
+  const pct = (at) => ({ x: ((at.x - cam.x) / cam.w) * 100, y: ((at.y - cam.y) / cam.h) * 100 });
 
   function harvest({ n, manual, lvl }) {
-    const at = SCENES[job].IMPACT, id = uid++;
-    floaters.push({ id, n, x: (at.x / W) * 100, y: (at.y / H) * 100, big: manual });
-    setTimeout(() => (floaters = floaters.filter((f) => f.id !== id)), 950);
+    const at = pct(scene.IMPACT), id = uid++;
+    floaters.push({ id, n, x: at.x + (Math.random() - 0.5) * 6, y: at.y, big: manual });
+    setTimeout(() => (floaters = floaters.filter((f) => f.id !== id)), 1000);
+    if (focused) {
+      flashes.push({ id, x: at.x, y: at.y, big: manual });
+      setTimeout(() => (flashes = flashes.filter((f) => f.id !== id)), 260);
+    }
     pop++;
-    if (manual && !still()) { shake = true; setTimeout(() => (shake = false), 170); }
-    fly(at, manual ? Math.min(3, n) : 1);
+    if (manual && !still()) { shake = true; setTimeout(() => (shake = false), 200); }
+    fly(scene.IMPACT, manual ? Math.min(3, n) : 1);
     if (lvl) banner(`Niveau ${lvl} !`);
+  }
+
+  /** Le marchand paie : des pièces partent du compteur et remplissent la jauge d'objectif. */
+  function sell(coins) {
+    goalPop++;
+    if (!stage || !goalBar || !counterIcon || still()) return;
+    const box = stage.getBoundingClientRect(), a = counterIcon.getBoundingClientRect(), b = goalBar.getBoundingClientRect();
+    const sx = a.left - box.left + a.width / 2 - 10, sy = a.top - box.top + a.height / 2 - 10;
+    const ex = b.left - box.left + b.width * Math.min(1, goal.have / goal.need) - 10, ey = b.top - box.top + b.height / 2 - 10;
+    for (let k = 0; k < Math.min(3, coins); k++) launch('coin', sx, sy, ex, ey, sx + 30 + k * 12, sy + 10, 20, 420 + k * 70, k * 60);
   }
 
   function banner(text) {
@@ -75,39 +113,82 @@
   function fly(at, count) {
     if (!stage || !counterIcon || still()) return;
     const box = stage.getBoundingClientRect(), cv = canvas.getBoundingClientRect(), to = counterIcon.getBoundingClientRect();
-    const sx = cv.left - box.left + (at.x / W) * cv.width - 12, sy = cv.top - box.top + (at.y / H) * cv.height - 12;
+    const sx = cv.left - box.left + ((at.x - cam.x) / cam.w) * cv.width - 12, sy = cv.top - box.top + ((at.y - cam.y) / cam.h) * cv.height - 12;
     const ex = to.left - box.left + to.width / 2 - 12, ey = to.top - box.top + to.height / 2 - 12;
     for (let k = 0; k < count; k++) {
-      const el = document.createElement('canvas');
-      drawIcon(el, res.icon, 2);
-      Object.assign(el.style, { position: 'absolute', left: '0', top: '0', width: '24px', height: '24px', pointerEvents: 'none', imageRendering: 'pixelated', zIndex: 3 });
-      stage.append(el);
       const mx = (sx + ex) / 2 + (k - 1) * 40, my = Math.min(sy, ey) - 40 - k * 16;
-      const frames = Array.from({ length: 11 }, (_, s) => {
-        const u = s / 10, a = (1 - u) ** 2, b = 2 * (1 - u) * u, c = u * u;
-        return { transform: `translate(${a * sx + b * mx + c * ex}px, ${a * sy + b * my + c * ey}px) scale(${1.3 - u * 0.5})` };
-      });
-      const anim = el.animate(frames, { duration: 560 + k * 80, delay: k * 70, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'both' });
-      anim.onfinish = () => {
-        el.remove();
-        counterIcon?.animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 200, easing: 'ease-out' });
-      };
+      launch(res.icon, sx, sy, ex, ey, mx, my, 24, 560 + k * 80, k * 70, () =>
+        counterIcon?.animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 200, easing: 'ease-out' }));
     }
+  }
+
+  function launch(name, sx, sy, ex, ey, mx, my, size, duration, delay, done) {
+    const el = document.createElement('canvas');
+    drawIcon(el, name, 2);
+    Object.assign(el.style, { position: 'absolute', left: '0', top: '0', width: `${size}px`, height: `${size}px`, pointerEvents: 'none', imageRendering: 'pixelated', zIndex: 4 });
+    stage.append(el);
+    const frames = Array.from({ length: 11 }, (_, s) => {
+      const u = s / 10, a = (1 - u) ** 2, b = 2 * (1 - u) * u, c = u * u;
+      return { transform: `translate(${a * sx + b * mx + c * ex}px, ${a * sy + b * my + c * ey}px) scale(${1.3 - u * 0.5})` };
+    });
+    const anim = el.animate(frames, { duration, delay, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'both' });
+    anim.onfinish = () => { el.remove(); done?.(); };
+  }
+
+  /** Cliquer dans la scène = donner un coup à la main. */
+  function hit() {
+    strike(true);
+    if (hint) { hint = false; try { localStorage.setItem(HINT_KEY, '1'); } catch { /* tant pis */ } }
+  }
+  function buyGoal(e) {
+    e.stopPropagation();
+    if (goal.kind === 'tool' && goal.ready) buy(job, goal.k);
   }
 </script>
 
-<div class="stage" class:shake bind:this={stage}>
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<!-- (le bouton d'action sous la scène fait la même chose au clavier) -->
+<div class="stage" class:shake class:focused bind:this={stage} onclick={hit}>
   <div role="img" aria-label="Scène de nuit : {JOB[job].place}">
-    <canvas class="scene" bind:this={canvas} width={W * S} height={H * S}></canvas>
+    <canvas class="scene" bind:this={canvas} width={cam.w * S} height={cam.h * S}></canvas>
+  </div>
+  {#if focused}<div class="vignette" aria-hidden="true" style:--fx="{pct(scene.IMPACT).x}%" style:--fy="{pct(scene.IMPACT).y}%"></div>{/if}
+
+  {#each flashes as fl (fl.id)}
+    <span class="flash" class:big={fl.big} style:left="{fl.x}%" style:top="{fl.y}%" aria-hidden="true"></span>
+  {/each}
+
+  <div class="hud">
+    <div class="counter">
+      <canvas aria-hidden="true" bind:this={counterIcon} {@attach icon(res.icon, 4)}></canvas>
+      <div>
+        {#key pop}<b class:pop={pop > 0}>{fmt(p.stock)}</b>{/key}
+        <span>{res.label} · +{fmtRate(rateFor(p))} / s</span>
+      </div>
+    </div>
+
+    <!-- Le prochain objectif : une seule chose à viser à la fois -->
+    <button class="goal" class:ready={goal.ready} disabled={!goal.ready} onclick={buyGoal}
+      aria-label="{goal.kind === 'tool' ? 'Prochain outil' : 'Prochain rang'} : {goal.label}, {goal.have} sur {goal.need}">
+      <canvas aria-hidden="true" {@attach icon(goal.icon, 2)}></canvas>
+      <span class="g-text">
+        <span class="g-top">
+          <small>{goal.ready ? 'Prêt à acheter !' : goal.kind === 'tool' ? 'Prochain outil' : 'Prochain rang'}</small>
+          <span class="g-num">{fmt(goal.have)} <small>/ {fmt(goal.need)} {goal.unit}</small></span>
+        </span>
+        <em>{goal.label}</em>
+        <span class="g-bar" bind:this={goalBar}>
+          {#key goalPop}<i class:pop={goalPop > 0} style:width="{(goal.have / goal.need) * 100}%"></i>{/key}
+        </span>
+      </span>
+    </button>
   </div>
 
-  <div class="counter">
-    <canvas aria-hidden="true" bind:this={counterIcon} {@attach icon(res.icon, 4)}></canvas>
-    <div>
-      {#key pop}<b class:pop={pop > 0}>{fmt(p.stock)}</b>{/key}
-      <span>{res.label} · +{fmtRate(rateFor(p))} / s</span>
+  {#if hint}
+    <div class="hint" style:left="{pct(scene.IMPACT).x}%" style:top="{pct(scene.IMPACT).y}%" aria-hidden="true">
+      <span>Frappe !</span>▼
     </div>
-  </div>
+  {/if}
 
   {#each floaters as fl (fl.id)}
     <span class="float" class:big={fl.big} style:left="{fl.x}%" style:top="{fl.y}%" aria-hidden="true">+{fl.n}</span>
@@ -118,29 +199,50 @@
 </div>
 
 <style>
-  .stage { position: relative; overflow: hidden; border: 3px solid var(--ink); }
-  .scene { width: 100%; height: auto; }
-  .stage.shake { animation: shake 0.17s steps(3); }
+  .stage { position: relative; overflow: hidden; border: 3px solid var(--ink); cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+  .scene { display: block; width: 100%; height: auto; }
+  .stage.shake { animation: shake 0.2s steps(4); }
   @keyframes shake {
-    0% { transform: translate(2px, 1px); }
-    33% { transform: translate(-2px, -1px); }
-    66% { transform: translate(1px, -1px); }
+    0% { transform: translate(3px, 2px); }
+    25% { transform: translate(-3px, -1px); }
+    50% { transform: translate(2px, -2px); }
+    75% { transform: translate(-1px, 1px); }
   }
 
-  /* Compteur de la ressource : ce qu'on récolte d'abord, l'animation ensuite */
-  .counter {
+  /* Vignette : les bords s'éteignent, la lumière reste sur le geste */
+  .vignette {
     position: absolute;
-    left: 10px;
-    top: 10px;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse 62% 70% at var(--fx) calc(var(--fy) + 4%), transparent 45%, rgba(4, 3, 3, 0.55) 80%, rgba(4, 3, 3, 0.82) 100%);
+  }
+
+  /* Éclair à l'impact */
+  .flash {
+    position: absolute;
+    width: 90px;
+    height: 90px;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle, rgba(255, 242, 176, 0.9) 0 10%, rgba(244, 172, 52, 0.45) 30%, transparent 65%);
+    mix-blend-mode: screen;
+    pointer-events: none;
+    animation: flash 0.26s steps(4) forwards;
+  }
+  .flash.big { width: 150px; height: 150px; }
+  @keyframes flash { from { opacity: 1; transform: translate(-50%, -50%) scale(0.6); } to { opacity: 0; transform: translate(-50%, -50%) scale(1.25); } }
+
+  /* HUD : compteur puis objectif, empilés en haut à gauche */
+  .hud { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; width: min(46%, 330px); }
+  .counter {
     display: flex;
     align-items: center;
     gap: 10px;
     padding: 6px 16px 6px 8px;
-    background: rgba(10, 8, 7, 0.78);
+    background: rgba(10, 8, 7, 0.82);
     border: 2px solid var(--ink);
     box-shadow: inset 0 0 0 2px var(--brass-lo), 0 6px 14px rgba(0, 0, 0, 0.45);
   }
-  .counter canvas { width: 56px; height: 56px; }
+  .counter canvas { width: 56px; height: 56px; flex: none; }
   .counter b {
     display: block;
     font-weight: normal;
@@ -149,25 +251,78 @@
     color: var(--brass-hi);
     text-shadow: 2px 2px 0 #000, 0 0 14px rgba(244, 172, 52, 0.25);
   }
-  .counter b.pop { animation: pop 0.25s steps(3); }
-  @keyframes pop { 0% { transform: scale(1.25); color: #fff1c2; } }
+  .counter b.pop { animation: pop 0.28s steps(4); }
+  @keyframes pop { 0% { transform: scale(1.35); color: #fff1c2; text-shadow: 2px 2px 0 #000, 0 0 22px rgba(244, 172, 52, 0.8); } }
   .counter span { font-size: 18px; color: var(--text); letter-spacing: 0.05em; }
+
+  .goal {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px 6px 8px;
+    font: inherit;
+    color: var(--text);
+    text-align: left;
+    background: rgba(10, 8, 7, 0.82);
+    border: 2px solid var(--ink);
+    box-shadow: inset 0 0 0 1px #3a2c1e, 0 6px 14px rgba(0, 0, 0, 0.45);
+    cursor: default;
+  }
+  .goal canvas { width: 28px; height: 28px; flex: none; }
+  .g-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .g-text small { font-size: 13px; letter-spacing: 0.1em; color: var(--dim); text-transform: uppercase; }
+  .g-text em { font-style: normal; font-size: 18px; color: var(--brass-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .g-bar { position: relative; display: block; height: 8px; background: #070505; border: 1px solid #000; box-shadow: 0 0 0 1px var(--brass-lo); }
+  .g-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#fff1c2 0 25%, #e6b04a 25% 65%, #a86a1e 65%); transition: width 0.35s steps(6); }
+  .g-bar i.pop { animation: barpop 0.3s steps(3); }
+  @keyframes barpop { 0% { filter: brightness(1.8); box-shadow: 0 0 10px rgba(244, 172, 52, 0.9); } }
+  .g-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .g-num { font-size: 20px; color: var(--brass-hi); white-space: nowrap; line-height: 0.9; }
+  .g-num small { font-size: 14px; color: var(--dim); letter-spacing: 0; text-transform: none; }
+
+  /* Objectif atteignable : c'est le SEUL élément de l'écran qui pulse */
+  .goal.ready { cursor: pointer; box-shadow: inset 0 0 0 2px var(--ember), 0 0 0 2px #000; animation: ready 1.1s steps(6) infinite; }
+  .goal.ready small { color: #ffe8b0; }
+  @keyframes ready { 50% { box-shadow: inset 0 0 0 2px #fff1c2, 0 0 0 2px #000, 0 0 26px rgba(244, 172, 52, 0.75); } }
+
+  /* Invitation au premier clic */
+  .hint {
+    position: absolute;
+    transform: translate(-50%, -190%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: #ffe8b0;
+    font: 30px var(--title);
+    text-shadow: 2px 2px 0 #000;
+    pointer-events: none;
+    animation: bob 0.9s steps(4) infinite alternate;
+  }
+  .hint span { padding: 0 12px 2px; background: rgba(10, 8, 7, 0.8); border: 2px solid var(--ember); }
+  @keyframes bob { to { transform: translate(-50%, -165%); } }
 
   /* « +N » qui monte du point d'impact */
   .float {
     position: absolute;
     transform: translate(-50%, -100%);
-    font-size: 24px;
+    font-size: 30px;
     color: var(--brass-hi);
-    text-shadow: 2px 2px 0 #000;
+    text-shadow: 2px 2px 0 #000, -1px -1px 0 #000;
     pointer-events: none;
-    animation: rise 0.95s steps(10) forwards;
+    animation: rise 1s steps(10) forwards;
   }
-  .float.big { font-size: 36px; color: #fff1c2; }
+  .float.big { font-size: 50px; color: #fff1c2; text-shadow: 3px 3px 0 #000, -2px -2px 0 #000, 0 0 16px rgba(244, 172, 52, 0.8); animation-name: rise-big; }
   @keyframes rise {
     from { transform: translate(-50%, -100%); opacity: 1; }
     70% { opacity: 1; }
-    to { transform: translate(-50%, -260%); opacity: 0; }
+    to { transform: translate(-50%, -280%); opacity: 0; }
+  }
+  @keyframes rise-big {
+    0% { transform: translate(-50%, -80%) scale(0.5); opacity: 1; }
+    15% { transform: translate(-50%, -130%) scale(1.25); }
+    30% { transform: translate(-50%, -150%) scale(1); }
+    75% { opacity: 1; }
+    100% { transform: translate(-50%, -260%) scale(1); opacity: 0; }
   }
 
   /* Bannière : niveau atteint, outil acquis */
@@ -185,6 +340,7 @@
     border: 3px solid var(--ink);
     box-shadow: inset 0 0 0 2px #b0603a, 0 0 24px rgba(244, 172, 52, 0.35);
     pointer-events: none;
+    z-index: 5;
     animation: banner 1.6s steps(8) forwards;
   }
   @keyframes banner {
@@ -195,10 +351,23 @@
   }
 
   @media (max-width: 520px) {
-    .counter { left: 6px; top: 6px; gap: 6px; padding: 4px 10px 4px 6px; }
-    .counter canvas { width: 32px; height: 32px; }
+    /* Sur téléphone, le HUD passe en bandeau sous l'image : la scène reste entièrement visible */
+    .stage { background: #0d0a09; }
+    .hud { position: static; flex-direction: row; width: auto; gap: 4px; padding: 4px; }
+    .counter { flex: none; gap: 6px; padding: 4px 8px 4px 4px; }
+    .counter canvas { width: 28px; height: 28px; }
     .counter b { font-size: 30px; }
-    .counter span { font-size: 13px; }
+    .counter span { font-size: 12px; }
+    .goal { flex: 1; min-width: 0; padding: 3px 6px; gap: 5px; }
+    .goal canvas { width: 20px; height: 20px; }
+    .g-text small { font-size: 10px; }
+    .g-text em { font-size: 14px; }
+    .g-bar { height: 5px; }
+    .g-num { font-size: 14px; }
+    .g-num small { font-size: 10px; }
+    .hint { font-size: 20px; }
+    .float { font-size: 22px; }
+    .float.big { font-size: 34px; }
     .banner { font-size: 24px; }
   }
 </style>

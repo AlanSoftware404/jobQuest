@@ -27,7 +27,7 @@
       <SceneView job={game.active} />
       <div class="plaque">
         <span>✦ {job.place}</span>
-        <span class="coins" title="Deniers"><canvas aria-hidden="true" {@attach icon('coin', 2)}></canvas>{fmt(game.coins)} deniers</span>
+        <span class="coins" title="Deniers"><canvas aria-hidden="true" {@attach icon('coin', 2)}></canvas>{fmt(game.coins)} denier{game.coins > 1 ? 's' : ''}</span>
       </div>
       <button class="act" onclick={() => strike(true)}>
         {job.verb} <span class="gain">+{yieldFor(p.tier, true)}</span>

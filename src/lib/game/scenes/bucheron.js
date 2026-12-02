@@ -3,15 +3,21 @@
 // (scène d'origine de la maquette a-plus, redessinée au pixel fin)
 // ============================================================
 import { backdrop, rng, GLOW, trace } from '../engine.js';
-import { W, H, sky, stars, moonDisc, mountains, farFog, lowFog, pine, tufts, pebbles, fireflies, flames, embers, riseEmbers, fall, burst } from '../decor.js';
+import { W, H, sky, stars, moonDisc, mountains, farFog, lowFog, pine, tufts, pebbles, flames, embers, riseEmbers, fall, burst } from '../decor.js';
 import { hero, gesture } from '../heroes.js';
 
 const HORIZON = 62;
 const MOON = { x: 128, y: 17 };
-const FIRE = { x: 100, y: 81 };
+const FIRE = { x: 90, y: 81 };
 const G = gesture('bucheron');
 /** Là où la hache mord : point de départ des gains affichés à l'écran. */
 export const IMPACT = { x: 75, y: 74 };
+/**
+ * Cadrage : on ne montre que la partie utile du monde (96×54 sur 160×90).
+ * Le personnage paraît 1,7 fois plus grand, la lune sort du champ et le feu, juste à côté,
+ * devient la lumière principale : l'œil va droit au geste et à ce qu'il rapporte.
+ */
+export const CAMERA = { x: 30, y: 36, w: 96, h: 54 };
 
 /** Rondin vu de bout : écorce, cernes, cœur plus sombre. */
 function logEnd(f, cx, cy, R, depth) {
@@ -46,10 +52,10 @@ const background = backdrop(W, H, (f) => {
 
   // Sol : herbe, chemin qui mène au feu
   f.each(0, HORIZON + 2, W, H, (x, y, i, j) => {
-    const path = Math.abs(x - (85 + (y - 70) * 1.6)) < 9 + (y - HORIZON) * 0.6;
+    const path = Math.abs(x - (72 + (y - 70) * 1.6)) < 9 + (y - HORIZON) * 0.6;
     f.px(i, j, path ? 'ground' : 'grass', 0.8 + ((y - HORIZON) / 28) * 1.2 + (r() - 0.5) * 0.6, 3);
   });
-  pebbles(f, [[68, 84], [118, 86], [30, 78], [140, 80], [52, 88]]);
+  pebbles(f, [[66, 88], [118, 86], [104, 79], [140, 80], [31, 88]]);
 
   // Feu de camp : cercle de pierres, deux bûches croisées
   for (let a = -6; a <= 6; a += 2) stone(f, FIRE.x + a + 0.5, FIRE.y + 2.5, 1.1, 0.8, 2);
@@ -78,20 +84,20 @@ export function build(t, v) {
   farFog(f, t, HORIZON);
   lowFog(f, t, HORIZON);
 
-  // Yeux dans la forêt (clignent de temps en temps)
-  if (t % 70 >= 3 && t % 400 < 300) for (const x of [140, 143]) { f.spark(x, 63, GLOW.eye, 4); f.spark(x + 0.5, 63, GLOW.eye, 4); }
+  // Yeux dans la forêt : rares, pour qu'ils restent une surprise et pas un mouvement de plus
+  if (t % 900 > 860 && t % 900 < 896) for (const x of [116, 119]) { f.spark(x, 60, GLOW.eye, 4); f.spark(x + 0.5, 60, GLOW.eye, 4); }
   tufts(f, t, r, 150, HORIZON + 4, HORIZON + 28);
 
-  // Tas de bûches : 1 bûche visible pour 5 en stock, 15 au plus
-  const shown = Math.min(15, Math.ceil(v.stock / 5));
+  // Tas de bûches, juste derrière le bûcheron : 1 bûche visible pour 5 en stock, 10 au plus
+  const shown = Math.min(10, Math.ceil(v.stock / 5));
   let k = 0;
-  for (let row = 0; k < shown && row < 5; row++)
-    for (let c = 0; c < 5 - row && k < shown; c++, k++) logEnd(f, 14.5 + c * 6 + row * 3, 84.5 - row * 5, 2.6, 2);
+  for (let row = 0; k < shown && row < 4; row++)
+    for (let c = 0; c < 4 - row && k < shown; c++, k++) logEnd(f, 34 + c * 5 + row * 2.5, 85 - row * 4.4, 2.4, 2);
 
   // Planches sciées, empilées près du feu (après la scie de long)
   const planks = Math.min(3, Math.ceil(v.by / 4));
   for (let p = 0; p < planks; p++) {
-    const x0 = 122 + (p % 2) * 0.5, y0 = 87 - p * 2;
+    const x0 = 104 + (p % 2) * 0.5, y0 = 87 - p * 2;
     f.each(x0, y0, x0 + 14, y0 + 2, (x, y, i, j) => {
       const top = y < y0 + 0.5, under = y > y0 + 1.5;
       f.px(i, j, top ? 'ring' : 'wood', top ? 2.4 : under ? 0.5 : 1.6 - (Math.floor((x - x0) * 1.4) % 7 === 0 ? 0.5 : 0), 2);
@@ -111,14 +117,13 @@ export function build(t, v) {
 
   hero(f, 'bucheron', v.ms, v.from, 52, 63);
   for (const c of v.chips) { f.dot(c.x, c.y, 'ring', 3.2, 1); f.dot(c.x + 0.5, c.y, 'ring', 2.6, 1); }
-  fireflies(f, t);
   return f;
 }
 
 export function lights(t) {
   // Respiration lente du feu : pas de hasard image par image, sinon le bord tramé du halo grésille
   const breath = 1 + Math.sin(t * 0.23) * 0.05 + Math.sin(t * 0.61 + 1.3) * 0.03;
-  return [{ x: FIRE.x, y: FIRE.y - 4, radius: 19, power: 1.08 * breath }];
+  return [{ x: FIRE.x, y: FIRE.y - 4, radius: 23, power: 1.15 * breath }];
 }
 
 export function step(v) {
@@ -127,5 +132,5 @@ export function step(v) {
 }
 
 export function impact(v) {
-  burst(v.chips, IMPACT.x, IMPACT.y, 10, { vx: [-0.72, 1.68], vy: [-1.5, -3.5], life: 14 });
+  burst(v.chips, IMPACT.x, IMPACT.y, 16, { vx: [-1.2, 1.9], vy: [-1.8, -4], life: 16 });
 }

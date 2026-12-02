@@ -282,7 +282,8 @@ export function light(f, out, { lights = [], rim = 1 } = {}) {
           const fl = l.p * Math.exp(-(dx * dx + dy * dy) * l.k) * (dx < 0 ? 1 : 0.75);
           if (fl > v) v = fl;
         }
-        if (v + row2[(i + 1) & 3] * 0.3 > 0.72) q = v > 0.9 ? 5 : 4;
+        // Lumière chaude : on garde le modelé (cernes, creux, plis restent un cran plus sombres)
+        if (v + row2[(i + 1) & 3] * 0.3 > 0.72) q = v > 0.9 && s + row[i & 3] > 1.7 ? 5 : s + row[i & 3] > 1.1 ? 4 : 3;
         else if (v + row[i & 3] * 0.3 > 0.4) q = Math.min(3, q + 1);
       }
       out[idx] = ramp[q];

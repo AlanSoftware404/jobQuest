@@ -91,3 +91,15 @@ export const fmt = (n) => n.toLocaleString('fr-FR');
 export const fmtRate = (n) => n.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 /** Nombre court pour les cases de la besace : 1,2k, 34k… */
 export const short = (n) => (n >= 1e4 ? `${Math.floor(n / 1e3)}k` : n >= 1e3 ? `${fmtRate(Math.floor(n / 100) / 10)}k` : String(n));
+
+/**
+ * Prochain objectif affiché au joueur, toujours un seul à la fois :
+ * d'abord l'outil suivant (en deniers), puis, une fois tous les outils acquis, le rang suivant (en maîtrise).
+ */
+export function nextGoal(job, p, coins) {
+  const tool = job.tools[p.tier];
+  if (tool) return { kind: 'tool', k: p.tier, icon: tool.icon, label: tool.name, have: Math.min(coins, tool.cost), need: tool.cost, ready: coins >= tool.cost, unit: '✦' };
+  const nextRankLvl = (Math.floor((p.lvl - 1) / 3) + 1) * 3 + 1;
+  const rank = job.ranks[Math.min(job.ranks.length - 1, Math.floor((nextRankLvl - 1) / 3))];
+  return { kind: 'rank', icon: job.icon, label: `${rank} (niv. ${nextRankLvl})`, have: p.xp, need: xpFor(p.lvl), ready: false, unit: 'xp' };
+}

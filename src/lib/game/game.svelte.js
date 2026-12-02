@@ -43,7 +43,7 @@ export function save() {
 
 // Événements de récolte et d'achat, pour les effets à l'écran (chiffres qui s'envolent, bannières…)
 const listeners = new Set();
-/** fn({ type: 'harvest' | 'buy', id, n, manual, lvl, tool }) ; renvoie la fonction de désabonnement. */
+/** fn({ type: 'harvest' | 'sell' | 'buy', id, n, manual, lvl, coins, tool }) ; renvoie la fonction de désabonnement. */
 export function onEvent(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -56,10 +56,11 @@ function work(id, manual) {
   const n = yieldFor(p.tier, manual);
   p.stock += n;
   p.pending += n;
-  while (p.pending >= RULES.sell.every) { p.pending -= RULES.sell.every; game.coins += RULES.sell.price; }
+  let sold = 0;
+  while (p.pending >= RULES.sell.every) { p.pending -= RULES.sell.every; game.coins += RULES.sell.price; sold += RULES.sell.price; }
   if (p.tier >= 3) {
     p.byPending += n;
-    while (p.byPending >= RULES.by.every) { p.byPending -= RULES.by.every; p.by++; game.coins += RULES.by.price; }
+    while (p.byPending >= RULES.by.every) { p.byPending -= RULES.by.every; p.by++; game.coins += RULES.by.price; sold += RULES.by.price; }
   }
   p.xp += RULES.xpPerWork;
   let lvl = null;
@@ -68,6 +69,7 @@ function work(id, manual) {
     lvl = ++p.lvl;
   }
   emit({ type: 'harvest', id, n, manual, lvl });
+  if (sold) emit({ type: 'sell', id, coins: sold });
 }
 
 /**
