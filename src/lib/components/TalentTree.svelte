@@ -147,7 +147,11 @@
     animation: fade 0.15s steps(3);
   }
   @keyframes fade { from { opacity: 0; } }
-  .box { width: min(920px, 100%); max-height: 100%; overflow: auto; }
+  /* Marge intérieure = place des coins ornementés du cadre (ils dépassent de 12 px) :
+     sans elle, la fenêtre « déborde » et des barres de défilement apparaissent */
+  /* Largeur bornée aussi par la hauteur d'écran : l'arbre tient toujours entier, sans défiler */
+  .box { width: min(944px, 100%, calc((100dvh - 250px) * 800 / 470 + 74px)); max-height: 100%; padding: 12px; overflow: hidden auto; }
+  @media (max-width: 600px) { .box { width: 100%; } }
 
   header { display: flex; align-items: center; gap: 14px; margin: 2px 4px 6px; }
   h2 { flex: 1; margin: 0; font: normal clamp(26px, 4vw, 38px) var(--title); color: var(--brass-hi); text-shadow: 2px 2px 0 #000; }
@@ -281,8 +285,8 @@
   .take:disabled { color: var(--dim); background: #1a1411; box-shadow: inset 0 0 0 1px #2e241b; cursor: default; }
 
   /* Sur petit écran, l'arbre garde sa taille et défile horizontalement */
-  .scroll { overflow-x: auto; }
   @media (max-width: 600px) {
+    .scroll { overflow-x: auto; }
     .backdrop { padding: 6px; }
     .tree { min-width: 640px; }
     .medal { width: 52px; }
